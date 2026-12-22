@@ -68,14 +68,23 @@ def cloud(args) -> int:
         return 0
     if not args.robot:
         raise CannotTrain("which robot?")
-    robot = load(args.robot, args.config)  # a robot that cannot be read should fail here, not on a rented machine
+    # a robot that cannot be read should fail here, not on a rented machine
+    robot = load(args.robot, args.config, whole=bool(args.clip))
     print(robot.describe(), "\n")
-    argv = ["train", "--updates", str(args.updates), "--robots", str(args.robots), "--seed", str(args.seed)]
+    argv, clip, name = ["train"], None, robot.name
+    if args.clip:
+        from .mimic import Clip
+
+        clip = Clip(robot, args.clip, args.fps, args.start, args.end)
+        argv = ["mimic", "--fps", str(args.fps), "--start", str(args.start)] + (["--end", str(args.end)] if args.end is not None else [])
+        name = f"{robot.name}_{clip.name}"
+        print(f"{robot.name} copying {clip.name}: {clip.n * 0.02:.0f} s of motion, {len(robot.drive)} joints\n")
+    argv += ["--updates", str(args.updates), "--robots", str(args.robots), "--seed", str(args.seed)]
     if args.threads:
         argv += ["--threads", str(args.threads)]
-    out = Path(args.out) / (args.name or robot.name)
+    out = Path(args.out) / (args.name or name)
     try:
-        path = C.run(Path(args.robot), argv, out, args.config, None, args.at, args.token, args.cores, args.hours, args.flavor)
+        path = C.run(Path(args.robot), argv, out, args.config, clip and clip.path, args.at, args.token, args.cores, args.hours, args.flavor)
     except KeyboardInterrupt:
         print("\nstopped. Nothing was fetched")
         return 130
@@ -158,6 +167,10 @@ def main() -> int:
 
     p = sub.add_parser("cloud", help="train on a rented machine, or on another one of yours")
     p.add_argument("robot", nargs="?")
+    p.add_argument("--clip", help="a recording to copy, as in `walkbook mimic`, with its --fps, --start and --end")
+    p.add_argument("--fps", type=float, default=30.0)
+    p.add_argument("--start", type=float, default=0.0)
+    p.add_argument("--end", type=float)
     p.add_argument("--config", help="a .toml other than the one next to the robot")
     p.add_argument("--name", help="folder name under runs/")
     p.add_argument("--out", default="runs")
@@ -167,7 +180,7 @@ def main() -> int:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--cores", type=int, default=32, help="how many to rent")
     p.add_argument("--flavor", help="a RunPod CPU type, instead of the cheapest with that many cores")
-    p.add_argument("--hours", type=float, default=2.0, help="RunPod stops the rented machine after this long, whatever happens")
+    p.add_argument("--hours", type=float, default=4.0, help="RunPod stops the rented machine after this long, whatever happens")
     p.add_argument("--at", help="address of a machine where `python -m walkbook.job` runs, instead of renting")
     p.add_argument("--token", help="the token that machine printed")
     p.add_argument("--list", action="store_true", help="rented machines that are still there")
