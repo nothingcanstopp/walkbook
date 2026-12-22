@@ -5,7 +5,7 @@ description = "Teach a legged robot to walk on a MacBook: plain CPU MuJoCo and P
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
-dependencies = ["mujoco>=3.3", "numpy", "torch"]
+dependencies = ["mujoco>=4.2", "numpy", "torch"]
 
 [project.scripts]
 walkbook = "walkbook.cli:main"
