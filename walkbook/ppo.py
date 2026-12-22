@@ -6,8 +6,10 @@ of every update; the two networks are small enough that the rest is quick too.
 
 from __future__ import annotations
 
+import copy
 import json
 import os
+import platform
 import time
 from pathlib import Path
 
@@ -145,6 +147,38 @@ def update(agent: Agent, b: dict) -> dict:
     return stats
 
 
+def settle(agent: Agent, world) -> None:
+    """How many threads torch should use here, found by trying. One a core is right on a Mac. On a big
+    Linux machine it was eight times too slow when I rented one: the matrix products of a network
+    this small then spend their time waiting for each other."""
+    most = min(torch.get_num_threads(), machine.fast_cores())
+    torch.set_num_threads(most)
+    if platform.system() == "Darwin" or most <= 4:
+        return
+    g = torch.Generator().manual_seed(0)
+    rows = HORIZON * world.n // BATCHES
+    obs, priv = torch.randn(rows, world.n_obs, generator=g), torch.randn(rows, world.n_priv, generator=g)
+    actor, critic = copy.deepcopy(agent.actor), copy.deepcopy(agent.critic)
+
+    def once() -> float:
+        t = time.perf_counter()
+        with torch.no_grad():  # what gathering does at every step
+            for _ in range(4):
+                actor(obs[:world.n]), critic(priv[:world.n])
+        (actor(obs).square().mean() + critic(priv).square().mean()).backward()  # what learning does
+        return time.perf_counter() - t
+
+    took, n = {}, most
+    while n >= 2:
+        torch.set_num_threads(n)
+        once()
+        took[n] = min(once() for _ in range(3))
+        n //= 2
+    best = min(n for n in took if took[n] <= 1.1 * min(took.values()))
+    torch.set_num_threads(best)
+    print(f"torch on {best} threads (" + ", ".join(f"{n}: {t:.2f} s" for n, t in took.items()) + " a pass)\n", flush=True)
+
+
 def policy(agent: Agent, world, out: Path, steps: int) -> dict:
     """Everything needed to run the policy without torch: the network as plain numbers and the robot's
     stance, gains and joint order it was trained with."""
@@ -171,10 +205,9 @@ def train(world, out: Path, updates: int = 1500, seed: int = 0, resume: bool = F
     if resume and not ckpt.is_file():
         raise CannotTrain(f"there is no run in {out} to carry on from. Leave --resume out to start one")
     out.mkdir(parents=True, exist_ok=True)
-    # in a container torch counts the cores of the machine underneath, not the ones it was given
-    torch.set_num_threads(min(torch.get_num_threads(), machine.fast_cores()))
     torch.manual_seed(seed)
     agent = Agent(world.n_obs, world.n_priv, world.na, getattr(world, "noise", NOISE))
+    settle(agent, world)
     if resume:
         agent.load(ckpt)
     elif (out / "log.jsonl").exists():
