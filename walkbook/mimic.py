@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 import os
+import time
 from pathlib import Path
 
 import mujoco
@@ -229,6 +230,7 @@ class Mimic:
                 mujoco.mj_setConst(k, d)
         self.models = [kinds[i % len(kinds)] for i in range(n)]
         self.threads = threads
+        self.physics = 0.0
         self.pool = rollout.Rollout(nthread=threads)
         self.datas = [mujoco.MjData(m) for _ in range(threads)]
 
@@ -271,7 +273,9 @@ class Mimic:
         a = np.clip(action, -1.0, 1.0)
         nxt = np.minimum(self.frame + 1, clip.n - 1)
         self.ctrl[:, 0, lay.act] = np.clip(clip.q[nxt] + lay.scale * a, lay.lo, lay.hi)
+        began = time.perf_counter()
         self.pool.rollout(self.models, self.datas, self.state, self.ctrl, nstep=DECIMATION, state=self.states, sensordata=self.sensors)
+        self.physics += time.perf_counter() - began
         self.state = self.states[:, -1].copy()
         self.frame = nxt
         f = self.frame

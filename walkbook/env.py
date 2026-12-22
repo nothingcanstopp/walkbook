@@ -15,6 +15,7 @@ true speed, the height and what the feet are doing.
 from __future__ import annotations
 
 import copy
+import time
 
 import mujoco
 import numpy as np
@@ -154,6 +155,7 @@ class Walk:
                 mujoco.mj_setConst(k, d)
         self.models = [kinds[i % len(kinds)] for i in range(n)]
         self.threads = threads
+        self.physics = 0.0  # seconds spent stepping, for the log
         self.pool = rollout.Rollout(nthread=threads)
         self.datas = [mujoco.MjData(m) for _ in range(threads)]
 
@@ -235,7 +237,9 @@ class Walk:
         n, lay = self.n, self.lay
         a = np.clip(action, -1.0, 1.0)
         self.ctrl[:, 0, lay.act] = lay.target(a, self.phase, self.cmd.any(1))
+        began = time.perf_counter()
         self.pool.rollout(self.models, self.datas, self.state, self.ctrl, nstep=DECIMATION, state=self.states, sensordata=self.sensors)
+        self.physics += time.perf_counter() - began
         self.state = self.states[:, -1].copy()
         sd = self.sensors[:, -1]
         self.t += 1

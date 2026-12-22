@@ -193,11 +193,15 @@ def train(world, out: Path, updates: int = 1500, seed: int = 0, resume: bool = F
     try:
         while agent.iter < updates:
             t = time.time()
+            world.physics = 0.0
             batch, logs = collect(agent, world)
+            gathered = time.time() - t
             logs.update(update(agent, batch))
             agent.iter += 1
+            # where the time of this update went: stepping the robots, the rest of gathering, learning
             logs.update(iter=agent.iter, steps=agent.iter * HORIZON * robots, std=float(agent.log_std.detach().exp().mean()), lr=agent.lr,
-                        fps=HORIZON * robots / (time.time() - t), minutes=spent + (time.time() - t0) / 60)
+                        fps=HORIZON * robots / (time.time() - t), minutes=spent + (time.time() - t0) / 60,
+                        physics=world.physics, gather=gathered - world.physics, learn=time.time() - t - gathered)
             log.write(json.dumps({k: round(v, 5) if isinstance(v, float) else v for k, v in logs.items()}) + "\n")
             log.flush()
             if agent.iter % 10 == 0 or agent.iter == 1:
