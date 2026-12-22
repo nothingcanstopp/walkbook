@@ -139,8 +139,8 @@ def _peak(m: mujoco.MjModel, a: int) -> float | None:
 
 
 def _knee(m, d, foot: int, sole: np.ndarray, leg: list[str]) -> tuple[str, float] | None:
-    """The joint that folds the leg, and which way to turn it to fold, when it sits at its stop
-    with the leg stretched out. None when the leg is already bent."""
+    """The joint that folds the leg, if the leg is stretched out nearly straight, and which way to turn
+    it to fold: +1, -1, or 0 when the joint has no stop to tell. None when the leg is already bent."""
     def length() -> float:
         mujoco.mj_forward(m, d)
         end = d.xpos[foot] + d.xmat[foot].reshape(3, 3) @ sole
@@ -151,27 +151,28 @@ def _knee(m, d, foot: int, sole: np.ndarray, leg: list[str]) -> tuple[str, float
             end = last
         return float(np.linalg.norm(end - hip))
 
-    was, best = length(), (0.0, None, 0.0)
+    # turning the folding joint either way makes a straight leg shorter; any other joint only swings it
+    was, probe, best = length(), 0.3, (0.0, None, 0.0)
     for j in leg[1:]:
-        jid, a = m.joint(j).id, int(m.joint(j).qposadr[0])
-        if not m.jnt_limited[jid]:
-            continue
-        lo, hi = m.jnt_range[jid]
+        a = int(m.joint(j).qposadr[0])
         q = d.qpos[a]
-        way = 1.0 if q < (lo + hi) / 2 else -1.0
-        d.qpos[a] = q + 0.5 * way
-        shorter = was - length()
+        d.qpos[a] = q + probe
+        more = (was - length()) / was
+        d.qpos[a] = q - probe
+        less = (was - length()) / was
         d.qpos[a] = q
-        if shorter > best[0]:
-            best = (shorter, j, way)
+        if (more + less) / 2 > best[0]:
+            best = ((more + less) / 2, j, (more - less) / 2)
     mujoco.mj_forward(m, d)
-    _, j, way = best
-    if j is None:
+    fold, j, lean = best
+    # for two equal links bent by an angle b, length changes by about b / 4 per radian at the knee
+    if j is None or fold < 0.003 or 4 * abs(lean) / probe > 0.25:
         return None
     jid = m.joint(j).id
     lo, hi = m.jnt_range[jid]
-    q = d.qpos[int(m.joint(j).qposadr[0])]
-    return (j, way) if min(q - lo, hi - q) < 0.08 * (hi - lo) else None
+    if not m.jnt_limited[jid] or hi - lo > 2 * math.pi:
+        return j, 0.0
+    return j, (1.0 if d.qpos[int(m.joint(j).qposadr[0])] < (lo + hi) / 2 else -1.0)
 
 
 def _crouch(m: mujoco.MjModel, d: mujoco.MjData, root: int, foot: int, sole: np.ndarray, leg: list[str], knee: tuple | None, drop: float) -> None:
@@ -393,7 +394,7 @@ def load(path: str | Path, config: str | Path | None = None) -> Robot:
     floor_id = model.geom(floor_name).id
     soles = [_sole(model, data, b, floor_id) for b in fid]
     knees = [_knee(model, data, b, sole, leg) for b, sole, leg in zip(fid, soles, legs)]
-    if not cfg.get("stance") and all(knees):
+    if not cfg.get("stance") and all(k and k[1] for k in knees):
         drop = 0.0
         for b, sole, leg, knee in zip(fid, soles, legs, knees):
             hip = data.xanchor[model.joint(leg[0]).id]
@@ -404,6 +405,9 @@ def load(path: str | Path, config: str | Path | None = None) -> Robot:
                 stance[j] = float(data.qpos[model.joint(j).qposadr[0]])
         notes.append(f"the legs are straight in {stance_from}: the knees were bent to bring the hips {drop * 100:.1f} cm down")
         _, height, lean = _settle(model, data, driven, stance, quat, floor_name, rb, qa)
+    elif not cfg.get("stance") and any(knees):
+        notes.append(f"the legs are stretched straight in {stance_from} and no joint stop says which way the knees bend: "
+                     "give a keyframe with the legs bent, or a [stance] in the .toml. It will not learn from this pose")
     if lean > 0.01:
         notes.append(f"standing in its stance the weight is {lean * 100:.0f} cm outside its feet: it will tip over before it can learn; fix the stance")
 
