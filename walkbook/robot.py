@@ -209,7 +209,7 @@ def _crouch(m: mujoco.MjModel, d: mujoco.MjData, root: int, foot: int, sole: np.
             d.qpos[a] = float(np.clip(q, *m.jnt_range[jid])) if m.jnt_limited[jid] else q
 
 
-def load(path: str | Path, config: str | Path | None = None) -> Robot:
+def load(path: str | Path, config: str | Path | None = None, whole: bool = False) -> Robot:
     path = Path(path).resolve()
     if not path.is_file():
         raise CannotTrain(f"{path} does not exist")
@@ -372,7 +372,7 @@ def load(path: str | Path, config: str | Path | None = None) -> Robot:
     for j in list(more) + list(less):
         if j not in act_joint:
             raise CannotTrain(f"the .toml names {j}, which is not a driven joint")
-    drive = [j for j in driven if (j in in_legs or j in more) and j not in less]
+    drive = [j for j in driven if (whole or j in in_legs or j in more) and j not in less]
     hold = [j for j in driven if j not in drive]
 
     # a servo that hits its torque limit a few degrees off target turns the policy's first tries into
@@ -427,7 +427,8 @@ def load(path: str | Path, config: str | Path | None = None) -> Robot:
         jid = model.joint(j).id
         span = float(model.jnt_range[jid, 1] - model.jnt_range[jid, 0]) if model.jnt_limited[jid] else 2.0
         pitch = model.jnt_type[jid] == SLIDE or abs((data.xaxis[jid] @ rot)[1]) > 0.7
-        scale[j] = float(_per_joint(cfg, "scale", j) or np.clip(0.25 * span, 0.2, 0.6 if pitch else 0.3))
+        # following a recording only takes corrections, so the whole-body policy gets half the reach
+        scale[j] = float(_per_joint(cfg, "scale", j) or np.clip(0.25 * span, 0.2, 0.6 if pitch else 0.3) * (0.5 if whole else 1.0))
         if j not in in_legs or (not pitch and not any(j == leg[-1] for leg in legs)):
             sideways.append(j)
     speed = {j: float(v) for j in driven if (v := _per_joint(cfg, "speed", j)) is not None}
