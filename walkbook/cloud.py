@@ -34,7 +34,7 @@ RUNPOD = "https://api.runpod.io/v2"
 IMAGE = "python:3.12-slim"
 SOURCE = "https://github.com/nothingcanstopp/walkbook/archive/refs/heads/main.tar.gz"
 BOOT = ("pip install -q torch --index-url https://download.pytorch.org/whl/cpu && "
-        f"pip install -q {SOURCE} && python -m walkbook.job --dir /job")
+        "pip install -q {source} && python -m walkbook.job --dir /job")
 
 
 def pack(robot: Path, config: Path | None = None, clip: Path | None = None) -> tuple[bytes, str]:
@@ -107,9 +107,13 @@ def follow(far: Far, body: bytes, argv: list[str], out: Path, robot: Path, confi
     seen, state, quiet = 0, "running", 0
     while state == "running":
         time.sleep(5)
+        # the state is read first: whatever the log holds after the run has ended is all of it
+        info = far.state()
         try:
-            text, head = far.ask("GET", f"/log?from={seen}")
+            text = far.ask("GET", f"/log?from={seen}")[0]
         except (urllib.error.URLError, OSError):
+            info = None
+        if info is None:
             quiet += 1
             if quiet > 60:
                 raise CannotTrain("the other machine stopped answering") from None
@@ -117,7 +121,7 @@ def follow(far: Far, body: bytes, argv: list[str], out: Path, robot: Path, confi
         quiet = 0
         seen += len(text)
         print(text.decode(errors="replace"), end="", flush=True)
-        state = head.get("X-State", "running")
+        state = info["state"]
     if state != "done":
         raise CannotTrain("the run failed on the other machine, its log is above")
 
@@ -146,7 +150,34 @@ def runpod(method: str, path: str, body: dict | None = None):
             text = r.read()
     except urllib.error.HTTPError as e:
         raise CannotTrain(f"RunPod said {e.code}: {e.read().decode(errors='replace')[:400]}") from None
+    except (urllib.error.URLError, OSError) as e:
+        raise CannotTrain(f"could not reach RunPod: {e}") from None
     return json.loads(text) if text else None
+
+
+def said(pod_id: str, lines: int = 20) -> list[str]:
+    """The last lines the machine printed. RunPod streams them, so this reads what is there and hangs up."""
+    req = urllib.request.Request(f"{RUNPOD}/pods/{pod_id}/logs?tail={lines}", headers={
+        "Authorization": f"Bearer {os.environ.get('RUNPOD_API_KEY', '')}", "Accept": "text/event-stream", "User-Agent": "walkbook"})
+    out = []
+    try:
+        with urllib.request.urlopen(req, timeout=4) as r:
+            for raw in r:
+                if raw.startswith(b"data:"):
+                    try:
+                        out.append(str(json.loads(raw[5:]).get("line", "")).rstrip())
+                    except ValueError:
+                        pass
+    except (urllib.error.URLError, OSError):
+        pass
+    return out[-lines:]
+
+
+def alive(pod_id: str) -> bool:
+    try:
+        return (runpod("GET", f"/pods/{pod_id}") or {}).get("status") not in ("EXITED", "ERROR", "TERMINATED")
+    except CannotTrain as e:
+        return "said 404" not in str(e)
 
 
 def flavors() -> list[dict]:
@@ -178,7 +209,8 @@ def rent(name: str, cores: int, hours: float, flavor: str | None) -> tuple[dict,
     stop = (datetime.now(timezone.utc) + timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
     pod = runpod("POST", "/pods", {
         "name": f"walkbook-{name}", "image": IMAGE, "cpu": {"id": fid, "vcpuCount": n}, "disk": disk, "ports": ["8000/http"],
-        "cmd": ["bash", "-c", BOOT], "env": {"WALKBOOK_TOKEN": token, "PYTHONUNBUFFERED": "1"},
+        "cmd": ["bash", "-c", BOOT.format(source=SOURCE)],
+        "env": {"WALKBOOK_TOKEN": token, "PYTHONUNBUFFERED": "1", "MUJOCO_GL": "disable"},
         # the machine is gone when its job server exits, and stopped at the deadline whatever happens
         "restarts": {"policy": "NEVER", "terminateOnExit": True}, "stopAt": stop,
     })
@@ -221,9 +253,13 @@ def run(robot: Path, argv: list[str], out: Path, config: Path | None = None, cli
     try:
         far = Far(f"https://{pod['id']}-8000.proxy.runpod.net", token)
         print("waiting for it to start and install walkbook", flush=True)
+        last: list[str] = []
         while not (info := far.state()):
-            if time.time() - began > 1200:
-                raise CannotTrain("the machine did not come up in twenty minutes")
+            last = said(pod["id"]) or last
+            late = time.time() - began > 1200
+            if late or not alive(pod["id"]):
+                raise CannotTrain(("the machine did not come up in twenty minutes" if late else "the machine stopped before walkbook was up")
+                                  + ". The last it said:\n  " + "\n  ".join(last or ["nothing"]))
             time.sleep(10)
         print(f"up after {(time.time() - began) / 60:.0f} min: {info['threads']} threads on {info['chip']}\n", flush=True)
         path = follow(far, body, argv, out, robot, config, clip)

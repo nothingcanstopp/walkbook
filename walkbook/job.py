@@ -99,7 +99,7 @@ def serve(port: int, work: Path, token: str) -> None:
                         with log.open("rb") as f:
                             f.seek(int(ask.get("from", 0)))
                             text = f.read()
-                    return self.reply(200, text, {"X-State": job.state})
+                    return self.reply(200, text)
                 if self.command == "GET" and url.path == "/file" and ask.get("name") in KEEP:
                     f = work / "runs/job" / ask["name"]
                     return self.reply(200, f.read_bytes()) if f.is_file() else self.reply(404, b"not there")
@@ -112,11 +112,9 @@ def serve(port: int, work: Path, token: str) -> None:
 
         do_GET = do_PUT = do_POST = go
 
-        def reply(self, code: int, body: bytes, more: dict | None = None) -> None:
+        def reply(self, code: int, body: bytes) -> None:
             self.send_response(code)
             self.send_header("Content-Length", str(len(body)))
-            for k, v in (more or {}).items():
-                self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
 
