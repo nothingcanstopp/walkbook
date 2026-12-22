@@ -439,8 +439,11 @@ function makeStage(walks, take) {
       x += walk.base[0] / walks.length;
       y += walk.base[1] / walks.length;
     });
-    eye.at.x += 0.08 * (x - eye.at.x);
-    eye.at.y += 0.08 * (y - eye.at.y);
+    // the camera trails the robots, but starts on them: a clip need not begin at the origin
+    const ease = eye.on ? 0.08 : 1;
+    eye.on = true;
+    eye.at.x += ease * (x - eye.at.x);
+    eye.at.y += ease * (y - eye.at.y);
     const far = eye.away * eye.fit, flat = Math.cos(eye.lift) * far;
     camera.position.set(eye.at.x + flat * Math.cos(eye.turn), eye.at.y + flat * Math.sin(eye.turn), eye.at.z + Math.sin(eye.lift) * far);
     camera.lookAt(eye.at);
