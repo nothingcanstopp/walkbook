@@ -1,0 +1,442 @@
+<mujoco model="imago">
+  <compiler angle="radian" meshdir="meshes" autolimits="true"/>
+  <option timestep="0.005" integrator="implicitfast" iterations="50" ls_iterations="50" cone="elliptic"/>
+  <visual><global offwidth="1600" offheight="1600"/><quality shadowsize="4096"/><headlight diffuse="0.35 0.35 0.35" ambient="0.3 0.3 0.3" specular="0.1 0.1 0.1"/></visual>
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.62 0.66 0.74" rgb2="0.36 0.40 0.48" width="64" height="256"/>
+    <texture name="grid" type="2d" builtin="checker" rgb1="0.62 0.62 0.60" rgb2="0.58 0.58 0.56" width="256" height="256"/>
+    <material name="floor" texture="grid" texrepeat="6 6" reflectance="0.05"/>
+    <material name="bone" rgba="0.9 0.885 0.84 1" specular="0.35" shininess="0.55" reflectance="0"/>
+    <material name="graphite" rgba="0.075 0.08 0.09 1" specular="0.25" shininess="0.35" reflectance="0"/>
+    <material name="slate" rgba="0.2 0.21 0.225 1" specular="0.3" shininess="0.45" reflectance="0"/>
+    <material name="alu" rgba="0.66 0.67 0.68 1" specular="0.7" shininess="0.8" reflectance="0"/>
+    <material name="glass" rgba="0.02 0.024 0.032 1" specular="0.9" shininess="0.95" reflectance="0.15"/>
+    <material name="gold" rgba="0.93 0.72 0.24 1" specular="0.6" shininess="0.7" reflectance="0"/>
+    <material name="rubber" rgba="0.045 0.045 0.05 1" specular="0.05" shininess="0.1" reflectance="0"/>
+    <mesh name="ankle_roll_bone" file="ankle_roll_bone.obj"/>
+    <mesh name="ankle_roll_gold" file="ankle_roll_gold.obj"/>
+    <mesh name="ankle_roll_graphite" file="ankle_roll_graphite.obj"/>
+    <mesh name="ankle_roll_rubber" file="ankle_roll_rubber.obj"/>
+    <mesh name="elbow_graphite" file="elbow_graphite.obj"/>
+    <mesh name="elbow_slate" file="elbow_slate.obj"/>
+    <mesh name="finger_bone" file="finger_bone.obj"/>
+    <mesh name="finger_graphite" file="finger_graphite.obj"/>
+    <mesh name="finger_tip_rubber" file="finger_tip_rubber.obj"/>
+    <mesh name="head_alu" file="head_alu.obj"/>
+    <mesh name="head_bone" file="head_bone.obj"/>
+    <mesh name="head_glass" file="head_glass.obj"/>
+    <mesh name="head_gold" file="head_gold.obj"/>
+    <mesh name="head_graphite" file="head_graphite.obj"/>
+    <mesh name="hip_pitch_alu" file="hip_pitch_alu.obj"/>
+    <mesh name="hip_pitch_alu_r" file="hip_pitch_alu_r.obj"/>
+    <mesh name="hip_pitch_graphite" file="hip_pitch_graphite.obj"/>
+    <mesh name="hip_pitch_graphite_r" file="hip_pitch_graphite_r.obj"/>
+    <mesh name="hip_yaw_alu" file="hip_yaw_alu.obj"/>
+    <mesh name="hip_yaw_bone" file="hip_yaw_bone.obj"/>
+    <mesh name="hip_yaw_graphite" file="hip_yaw_graphite.obj"/>
+    <mesh name="hip_yaw_slate" file="hip_yaw_slate.obj"/>
+    <mesh name="knee_alu" file="knee_alu.obj"/>
+    <mesh name="knee_alu_r" file="knee_alu_r.obj"/>
+    <mesh name="knee_bone" file="knee_bone.obj"/>
+    <mesh name="knee_graphite" file="knee_graphite.obj"/>
+    <mesh name="knee_slate" file="knee_slate.obj"/>
+    <mesh name="neck_graphite" file="neck_graphite.obj"/>
+    <mesh name="pelvis_graphite" file="pelvis_graphite.obj"/>
+    <mesh name="pelvis_slate" file="pelvis_slate.obj"/>
+    <mesh name="shoulder_pitch_alu" file="shoulder_pitch_alu.obj"/>
+    <mesh name="shoulder_pitch_alu_r" file="shoulder_pitch_alu_r.obj"/>
+    <mesh name="shoulder_roll_alu" file="shoulder_roll_alu.obj"/>
+    <mesh name="shoulder_roll_bone" file="shoulder_roll_bone.obj"/>
+    <mesh name="shoulder_roll_bone_r" file="shoulder_roll_bone_r.obj"/>
+    <mesh name="shoulder_roll_graphite" file="shoulder_roll_graphite.obj"/>
+    <mesh name="shoulder_yaw_alu" file="shoulder_yaw_alu.obj"/>
+    <mesh name="shoulder_yaw_alu_r" file="shoulder_yaw_alu_r.obj"/>
+    <mesh name="shoulder_yaw_bone" file="shoulder_yaw_bone.obj"/>
+    <mesh name="shoulder_yaw_bone_r" file="shoulder_yaw_bone_r.obj"/>
+    <mesh name="shoulder_yaw_graphite" file="shoulder_yaw_graphite.obj"/>
+    <mesh name="shoulder_yaw_slate" file="shoulder_yaw_slate.obj"/>
+    <mesh name="thumb_bone" file="thumb_bone.obj"/>
+    <mesh name="thumb_graphite" file="thumb_graphite.obj"/>
+    <mesh name="thumb_swing_bone" file="thumb_swing_bone.obj"/>
+    <mesh name="thumb_swing_graphite" file="thumb_swing_graphite.obj"/>
+    <mesh name="thumb_tip_rubber" file="thumb_tip_rubber.obj"/>
+    <mesh name="torso_alu" file="torso_alu.obj"/>
+    <mesh name="torso_bone" file="torso_bone.obj"/>
+    <mesh name="torso_gold" file="torso_gold.obj"/>
+    <mesh name="torso_graphite" file="torso_graphite.obj"/>
+    <mesh name="torso_slate" file="torso_slate.obj"/>
+    <mesh name="waist_graphite" file="waist_graphite.obj"/>
+    <mesh name="wrist_dev_alu" file="wrist_dev_alu.obj"/>
+    <mesh name="wrist_dev_alu_r" file="wrist_dev_alu_r.obj"/>
+    <mesh name="wrist_dev_bone" file="wrist_dev_bone.obj"/>
+    <mesh name="wrist_dev_bone_r" file="wrist_dev_bone_r.obj"/>
+    <mesh name="wrist_dev_graphite" file="wrist_dev_graphite.obj"/>
+    <mesh name="wrist_dev_rubber" file="wrist_dev_rubber.obj"/>
+    <mesh name="wrist_dev_rubber_r" file="wrist_dev_rubber_r.obj"/>
+    <mesh name="wrist_flex_graphite" file="wrist_flex_graphite.obj"/>
+    <mesh name="wrist_roll_alu" file="wrist_roll_alu.obj"/>
+    <mesh name="wrist_roll_bone" file="wrist_roll_bone.obj"/>
+    <mesh name="wrist_roll_graphite" file="wrist_roll_graphite.obj"/>
+  </asset>
+  <worldbody>
+    <light pos="1.5 -1.5 3" dir="-0.5 0.5 -1" directional="true" diffuse="0.6 0.6 0.58" castshadow="true"/>
+    <light pos="-2 2 2" dir="0.6 -0.6 -0.5" directional="true" diffuse="0.2 0.22 0.26" castshadow="false"/>
+    <geom name="floor" type="plane" size="40 40 0.05" material="floor"/>
+    <body name="pelvis" pos="0 0 0.836995">
+      <freejoint name="root"/>
+      <inertial pos="0 0 -0.0256909" mass="5.261" diaginertia="0.032662 0.0172736 0.0351172"/>
+      <geom type="mesh" mesh="pelvis_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+      <geom type="mesh" mesh="pelvis_slate" material="slate" contype="0" conaffinity="0" group="2"/>
+      <geom type="box" pos="0 0 0.005" size="0.075 0.11 0.06" contype="2" conaffinity="1" group="3" rgba="0.3 0.6 0.9 0.25"/>
+      <body name="left_hip_pitch" pos="0 0.095 -0.05" quat="0.992198 -0 -0.124675 -0">
+        <inertial pos="-0.0320904 0 0" mass="1.77" diaginertia="0.0019175 0.0023895 0.0019175"/>
+        <joint name="left_hip_pitch" type="hinge" axis="0 1 0" range="-2 0.7" ref="-0.25" armature="0.08" damping="0.5" frictionloss="0.2"/>
+        <geom type="mesh" mesh="hip_pitch_alu" material="alu" contype="0" conaffinity="0" group="2"/>
+        <geom type="mesh" mesh="hip_pitch_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+        <body name="left_hip_roll" pos="0 0 0">
+          <inertial pos="0 0 -0.0357724" mass="1.23" diaginertia="0.0016605 0.0016605 0.0016605"/>
+          <joint name="left_hip_roll" type="hinge" axis="1 0 0" range="-0.4 1" armature="0.08" damping="0.5" frictionloss="0.2"/>
+          <body name="left_hip_yaw" pos="0 0 0">
+            <inertial pos="0.00226323 0 -0.142632" mass="2.872" diaginertia="0.0249864 0.0249864 0.0068928"/>
+            <joint name="left_hip_yaw" type="hinge" axis="0 0 1" range="-0.8 0.8" armature="0.06" damping="0.5" frictionloss="0.2"/>
+            <geom type="mesh" mesh="hip_yaw_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+            <geom type="mesh" mesh="hip_yaw_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+            <geom type="mesh" mesh="hip_yaw_slate" material="slate" contype="0" conaffinity="0" group="2"/>
+            <geom type="mesh" mesh="hip_yaw_alu" material="alu" contype="0" conaffinity="0" group="2"/>
+            <geom type="capsule" pos="0.004 0 -0.185" size="0.058 0.115" contype="16" conaffinity="33" group="3" rgba="0.3 0.6 0.9 0.25"/>
+            <body name="left_knee" pos="0 0 -0.37" quat="0.968912 0 0.247404 0">
+              <inertial pos="-0.0161497 0 -0.112032" mass="3.74" diaginertia="0.0305745 0.0305745 0.005049"/>
+              <joint name="left_knee" type="hinge" axis="0 1 0" range="0 2.2" ref="0.5" armature="0.08" damping="0.5" frictionloss="0.2"/>
+              <geom type="mesh" mesh="knee_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+              <geom type="mesh" mesh="knee_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+              <geom type="mesh" mesh="knee_slate" material="slate" contype="0" conaffinity="0" group="2"/>
+              <geom type="mesh" mesh="knee_alu" material="alu" contype="0" conaffinity="0" group="2"/>
+              <geom type="capsule" pos="-0.004 0 -0.19" size="0.044 0.115" contype="16" conaffinity="33" group="3" rgba="0.3 0.6 0.9 0.25"/>
+              <body name="left_ankle_pitch" pos="0 0 -0.37" quat="0.992198 -0 -0.124675 -0">
+                <inertial pos="0 0 0" mass="0.15" diaginertia="7.625e-05 6.25e-05 7.625e-05"/>
+                <joint name="left_ankle_pitch" type="hinge" axis="0 1 0" range="-0.8 0.5" ref="-0.25" armature="0.05" damping="0.3" frictionloss="0.1"/>
+                <body name="left_ankle_roll" pos="0 0 0">
+                  <inertial pos="0.03 0 -0.045" mass="0.65" diaginertia="0.000574167 0.00275708 0.00306042"/>
+                  <joint name="left_ankle_roll" type="hinge" axis="1 0 0" range="-0.3 0.3" armature="0.05" damping="0.3" frictionloss="0.1"/>
+                  <site name="left_sole" type="box" pos="0.015 0 -0.07" size="0.1225 0.0525 0.012" group="4"/>
+                  <geom type="mesh" mesh="ankle_roll_rubber" material="rubber" contype="0" conaffinity="0" group="2"/>
+                  <geom type="mesh" mesh="ankle_roll_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                  <geom type="mesh" mesh="ankle_roll_gold" material="gold" contype="0" conaffinity="0" group="2"/>
+                  <geom type="mesh" mesh="ankle_roll_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                  <geom type="box" pos="0.015 0 -0.055" size="0.1175 0.0475 0.015" friction="1 0.02 0.001" contype="16" conaffinity="33" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="right_hip_pitch" pos="0 -0.095 -0.05" quat="0.992198 -0 -0.124675 -0">
+        <inertial pos="-0.0320904 0 0" mass="1.77" diaginertia="0.0019175 0.0023895 0.0019175"/>
+        <joint name="right_hip_pitch" type="hinge" axis="0 1 0" range="-2 0.7" ref="-0.25" armature="0.08" damping="0.5" frictionloss="0.2"/>
+        <geom type="mesh" mesh="hip_pitch_alu_r" material="alu" contype="0" conaffinity="0" group="2"/>
+        <geom type="mesh" mesh="hip_pitch_graphite_r" material="graphite" contype="0" conaffinity="0" group="2"/>
+        <body name="right_hip_roll" pos="0 0 0">
+          <inertial pos="0 0 -0.0357724" mass="1.23" diaginertia="0.0016605 0.0016605 0.0016605"/>
+          <joint name="right_hip_roll" type="hinge" axis="1 0 0" range="-1 0.4" armature="0.08" damping="0.5" frictionloss="0.2"/>
+          <body name="right_hip_yaw" pos="0 0 0">
+            <inertial pos="0.00226323 0 -0.142632" mass="2.872" diaginertia="0.0249864 0.0249864 0.0068928"/>
+            <joint name="right_hip_yaw" type="hinge" axis="0 0 1" range="-0.8 0.8" armature="0.06" damping="0.5" frictionloss="0.2"/>
+            <geom type="mesh" mesh="hip_yaw_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+            <geom type="mesh" mesh="hip_yaw_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+            <geom type="mesh" mesh="hip_yaw_slate" material="slate" contype="0" conaffinity="0" group="2"/>
+            <geom type="mesh" mesh="hip_yaw_alu" material="alu" contype="0" conaffinity="0" group="2"/>
+            <geom type="capsule" pos="0.004 0 -0.185" size="0.058 0.115" contype="32" conaffinity="17" group="3" rgba="0.3 0.6 0.9 0.25"/>
+            <body name="right_knee" pos="0 0 -0.37" quat="0.968912 0 0.247404 0">
+              <inertial pos="-0.0161497 0 -0.112032" mass="3.74" diaginertia="0.0305745 0.0305745 0.005049"/>
+              <joint name="right_knee" type="hinge" axis="0 1 0" range="0 2.2" ref="0.5" armature="0.08" damping="0.5" frictionloss="0.2"/>
+              <geom type="mesh" mesh="knee_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+              <geom type="mesh" mesh="knee_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+              <geom type="mesh" mesh="knee_slate" material="slate" contype="0" conaffinity="0" group="2"/>
+              <geom type="mesh" mesh="knee_alu_r" material="alu" contype="0" conaffinity="0" group="2"/>
+              <geom type="capsule" pos="-0.004 0 -0.19" size="0.044 0.115" contype="32" conaffinity="17" group="3" rgba="0.3 0.6 0.9 0.25"/>
+              <body name="right_ankle_pitch" pos="0 0 -0.37" quat="0.992198 -0 -0.124675 -0">
+                <inertial pos="0 0 0" mass="0.15" diaginertia="7.625e-05 6.25e-05 7.625e-05"/>
+                <joint name="right_ankle_pitch" type="hinge" axis="0 1 0" range="-0.8 0.5" ref="-0.25" armature="0.05" damping="0.3" frictionloss="0.1"/>
+                <body name="right_ankle_roll" pos="0 0 0">
+                  <inertial pos="0.03 0 -0.045" mass="0.65" diaginertia="0.000574167 0.00275708 0.00306042"/>
+                  <joint name="right_ankle_roll" type="hinge" axis="1 0 0" range="-0.3 0.3" armature="0.05" damping="0.3" frictionloss="0.1"/>
+                  <site name="right_sole" type="box" pos="0.015 0 -0.07" size="0.1225 0.0525 0.012" group="4"/>
+                  <geom type="mesh" mesh="ankle_roll_rubber" material="rubber" contype="0" conaffinity="0" group="2"/>
+                  <geom type="mesh" mesh="ankle_roll_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                  <geom type="mesh" mesh="ankle_roll_gold" material="gold" contype="0" conaffinity="0" group="2"/>
+                  <geom type="mesh" mesh="ankle_roll_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                  <geom type="box" pos="0.015 0 -0.055" size="0.1175 0.0475 0.015" friction="1 0.02 0.001" contype="32" conaffinity="17" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="waist_yaw" pos="0 0 0.075">
+        <inertial pos="0 0 0.0353271" mass="2.14" diaginertia="0.00501117 0.00394117 0.00806067"/>
+        <joint name="waist_yaw" type="hinge" axis="0 0 1" range="-1.5 1.5" armature="0.06" damping="0.5" frictionloss="0.2"/>
+        <geom type="mesh" mesh="waist_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+        <body name="torso" pos="0 0 0.045">
+          <inertial pos="-0.0255614 0 0.175569" mass="8.951" diaginertia="0.125612 0.0913002 0.0826476"/>
+          <joint name="torso" type="hinge" axis="0 1 0" range="-0.35 1" armature="0.08" damping="0.8" frictionloss="0.2"/>
+          <geom type="mesh" mesh="torso_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+          <geom type="mesh" mesh="torso_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+          <geom type="mesh" mesh="torso_gold" material="gold" contype="0" conaffinity="0" group="2"/>
+          <geom type="mesh" mesh="torso_slate" material="slate" contype="0" conaffinity="0" group="2"/>
+          <geom type="mesh" mesh="torso_alu" material="alu" contype="0" conaffinity="0" group="2"/>
+          <geom type="box" pos="-0.005 0 0.165" size="0.085 0.135 0.145" contype="2" conaffinity="1" group="3" rgba="0.3 0.6 0.9 0.25"/>
+          <body name="neck_yaw" pos="0 0 0.335">
+            <inertial pos="0 0 0.0165636" mass="0.291" diaginertia="9.9425e-05 9.9425e-05 0.00012125"/>
+            <geom type="mesh" mesh="neck_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+            <body name="head" pos="0 0 0.03">
+              <inertial pos="0.005 0 0.07" mass="1.3" diaginertia="0.00525417 0.00590417 0.00489667"/>
+              <geom type="mesh" mesh="head_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+              <geom type="mesh" mesh="head_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+              <geom type="mesh" mesh="head_glass" material="glass" contype="0" conaffinity="0" group="2"/>
+              <geom type="mesh" mesh="head_gold" material="gold" contype="0" conaffinity="0" group="2"/>
+              <geom type="mesh" mesh="head_alu" material="alu" contype="0" conaffinity="0" group="2"/>
+              <geom type="sphere" pos="0.005 0 0.072" size="0.084" contype="2" conaffinity="1" group="3" rgba="0.3 0.6 0.9 0.25"/>
+            </body>
+          </body>
+          <body name="left_shoulder_pitch" pos="0 0.165 0.265">
+            <inertial pos="0 0.0455752 0" mass="1.13" diaginertia="0.00106408 0.00120533 0.00106408"/>
+            <geom type="mesh" mesh="shoulder_pitch_alu" material="alu" contype="0" conaffinity="0" group="2"/>
+            <body name="left_shoulder_roll" pos="0 0.05 0" quat="0.998201 0.059964 0 0">
+              <inertial pos="0 0 -0.0375639" mass="0.821" diaginertia="0.000889417 0.000889417 0.000670483"/>
+              <geom type="mesh" mesh="shoulder_roll_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+              <geom type="mesh" mesh="shoulder_roll_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+              <geom type="mesh" mesh="shoulder_roll_alu" material="alu" contype="0" conaffinity="0" group="2"/>
+              <body name="left_shoulder_yaw" pos="0 0 -0.06">
+                <inertial pos="0 0 -0.159549" mass="1.33" diaginertia="0.00497642 0.00497642 0.00108617"/>
+                <geom type="mesh" mesh="shoulder_yaw_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                <geom type="mesh" mesh="shoulder_yaw_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                <geom type="mesh" mesh="shoulder_yaw_slate" material="slate" contype="0" conaffinity="0" group="2"/>
+                <geom type="mesh" mesh="shoulder_yaw_alu" material="alu" contype="0" conaffinity="0" group="2"/>
+                <geom type="capsule" pos="0 0 -0.1" size="0.04 0.065" contype="64" conaffinity="1" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                <body name="left_elbow" pos="0 0 -0.21" quat="0.984727 -0 -0.174108 -0">
+                  <inertial pos="0 0 -0.062" mass="0.5" diaginertia="0.000880208 0.000880208 0.000352083"/>
+                  <geom type="mesh" mesh="elbow_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                  <geom type="mesh" mesh="elbow_slate" material="slate" contype="0" conaffinity="0" group="2"/>
+                  <geom type="capsule" pos="0 0 -0.055" size="0.036 0.025" contype="4" conaffinity="59" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                  <body name="left_wrist_roll" pos="0 0 -0.11">
+                    <inertial pos="0 0 -0.0564706" mass="0.85" diaginertia="0.001275 0.001275 0.00051"/>
+                    <geom type="mesh" mesh="wrist_roll_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                    <geom type="mesh" mesh="wrist_roll_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                    <geom type="mesh" mesh="wrist_roll_alu" material="alu" contype="0" conaffinity="0" group="2"/>
+                    <geom type="capsule" pos="0 0 -0.06" size="0.032 0.03" contype="4" conaffinity="59" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                    <body name="left_wrist_flex" pos="0 0 -0.13">
+                      <inertial pos="0 0 0" mass="0.08" diaginertia="1.66667e-05 1.2e-05 1.66667e-05"/>
+                      <geom type="mesh" mesh="wrist_flex_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                      <body name="left_wrist_dev" pos="0 0 0">
+                        <inertial pos="0 0 -0.055" mass="0.42" diaginertia="0.0003815 0.000574 0.0002555"/>
+                        <geom type="mesh" mesh="wrist_dev_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                        <geom type="mesh" mesh="wrist_dev_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                        <geom type="mesh" mesh="wrist_dev_rubber" material="rubber" contype="0" conaffinity="0" group="2"/>
+                        <geom type="mesh" mesh="wrist_dev_alu" material="alu" contype="0" conaffinity="0" group="2"/>
+                        <geom type="box" pos="0 0 -0.058" size="0.04 0.014 0.04" friction="1.2 0.02 0.001" contype="4" conaffinity="59" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                        <body name="left_index" pos="0.029 0 -0.102">
+                          <inertial pos="0 0 -0.02" mass="0.022" diaginertia="3.76383e-06 3.76383e-06 1.05967e-06"/>
+                          <geom type="mesh" mesh="finger_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                          <geom type="mesh" mesh="finger_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                          <geom type="capsule" pos="0 0 -0.021" size="0.0085 0.012" friction="1.5 0.02 0.001" contype="4" conaffinity="59" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          <body name="left_index_tip" pos="0 0 -0.042">
+                            <inertial pos="0 0 -0.018" mass="0.016" diaginertia="2.47467e-06 2.47467e-06 6.82667e-07"/>
+                            <geom type="mesh" mesh="finger_tip_rubber" material="rubber" contype="0" conaffinity="0" group="2"/>
+                            <geom type="capsule" pos="0 0 -0.018" size="0.008 0.01" friction="1.5 0.02 0.001" contype="4" conaffinity="59" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          </body>
+                        </body>
+                        <body name="left_middle" pos="0.0097 0 -0.104">
+                          <inertial pos="0 0 -0.02" mass="0.022" diaginertia="3.76383e-06 3.76383e-06 1.05967e-06"/>
+                          <geom type="mesh" mesh="finger_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                          <geom type="mesh" mesh="finger_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                          <geom type="capsule" pos="0 0 -0.021" size="0.0085 0.012" friction="1.5 0.02 0.001" contype="4" conaffinity="59" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          <body name="left_middle_tip" pos="0 0 -0.042">
+                            <inertial pos="0 0 -0.018" mass="0.016" diaginertia="2.47467e-06 2.47467e-06 6.82667e-07"/>
+                            <geom type="mesh" mesh="finger_tip_rubber" material="rubber" contype="0" conaffinity="0" group="2"/>
+                            <geom type="capsule" pos="0 0 -0.018" size="0.008 0.01" friction="1.5 0.02 0.001" contype="4" conaffinity="59" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          </body>
+                        </body>
+                        <body name="left_ring" pos="-0.0097 0 -0.101">
+                          <inertial pos="0 0 -0.02" mass="0.022" diaginertia="3.76383e-06 3.76383e-06 1.05967e-06"/>
+                          <geom type="mesh" mesh="finger_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                          <geom type="mesh" mesh="finger_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                          <geom type="capsule" pos="0 0 -0.021" size="0.0085 0.012" friction="1.5 0.02 0.001" contype="4" conaffinity="59" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          <body name="left_ring_tip" pos="0 0 -0.042">
+                            <inertial pos="0 0 -0.018" mass="0.016" diaginertia="2.47467e-06 2.47467e-06 6.82667e-07"/>
+                            <geom type="mesh" mesh="finger_tip_rubber" material="rubber" contype="0" conaffinity="0" group="2"/>
+                            <geom type="capsule" pos="0 0 -0.018" size="0.008 0.01" friction="1.5 0.02 0.001" contype="4" conaffinity="59" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          </body>
+                        </body>
+                        <body name="left_little" pos="-0.029 0 -0.095">
+                          <inertial pos="0 0 -0.02" mass="0.022" diaginertia="3.76383e-06 3.76383e-06 1.05967e-06"/>
+                          <geom type="mesh" mesh="finger_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                          <geom type="mesh" mesh="finger_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                          <geom type="capsule" pos="0 0 -0.021" size="0.0085 0.012" friction="1.5 0.02 0.001" contype="4" conaffinity="59" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          <body name="left_little_tip" pos="0 0 -0.042">
+                            <inertial pos="0 0 -0.018" mass="0.016" diaginertia="2.47467e-06 2.47467e-06 6.82667e-07"/>
+                            <geom type="mesh" mesh="finger_tip_rubber" material="rubber" contype="0" conaffinity="0" group="2"/>
+                            <geom type="capsule" pos="0 0 -0.018" size="0.008 0.01" friction="1.5 0.02 0.001" contype="4" conaffinity="59" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          </body>
+                        </body>
+                        <body name="left_thumb_swing" pos="0.034 -0.008 -0.03">
+                          <inertial pos="0.012 0 -0.015" mass="0.03" diaginertia="5e-06 5e-06 2e-06"/>
+                          <geom type="mesh" mesh="thumb_swing_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                          <geom type="mesh" mesh="thumb_swing_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                          <geom type="capsule" pos="0.0080294 0 -0.0172197" size="0.0095 0.01" quat="0.216433 0 0.976297 0" friction="1.5 0.02 0.001" contype="4" conaffinity="59" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          <body name="left_thumb" pos="0.0160588 0 -0.0344394">
+                            <inertial pos="0.01 0 -0.012" mass="0.025" diaginertia="3.08333e-06 3.08333e-06 1.35e-06"/>
+                            <geom type="mesh" mesh="thumb_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                            <geom type="mesh" mesh="thumb_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                            <geom type="capsule" pos="0.0067616 0 -0.0145008" size="0.009 0.007" quat="0.216433 0 0.976297 0" friction="1.5 0.02 0.001" contype="4" conaffinity="59" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                            <body name="left_thumb_tip" pos="0.0135232 0 -0.0290016">
+                              <inertial pos="0.009 0 -0.011" mass="0.02" diaginertia="1.98167e-06 1.98167e-06 9.63333e-07"/>
+                              <geom type="mesh" mesh="thumb_tip_rubber" material="rubber" contype="0" conaffinity="0" group="2"/>
+                              <geom type="capsule" pos="0.0059164 0 -0.0126882" size="0.0085 0.006" quat="0.216433 0 0.976297 0" friction="1.5 0.02 0.001" contype="4" conaffinity="59" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                            </body>
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+          <body name="right_shoulder_pitch" pos="0 -0.165 0.265">
+            <inertial pos="0 -0.0455752 0" mass="1.13" diaginertia="0.00106408 0.00120533 0.00106408"/>
+            <geom type="mesh" mesh="shoulder_pitch_alu_r" material="alu" contype="0" conaffinity="0" group="2"/>
+            <body name="right_shoulder_roll" pos="0 -0.05 0" quat="0.998201 -0.059964 -0 -0">
+              <inertial pos="0 0 -0.0375639" mass="0.821" diaginertia="0.000889417 0.000889417 0.000670483"/>
+              <geom type="mesh" mesh="shoulder_roll_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+              <geom type="mesh" mesh="shoulder_roll_bone_r" material="bone" contype="0" conaffinity="0" group="2"/>
+              <geom type="mesh" mesh="shoulder_roll_alu" material="alu" contype="0" conaffinity="0" group="2"/>
+              <body name="right_shoulder_yaw" pos="0 0 -0.06">
+                <inertial pos="0 0 -0.159549" mass="1.33" diaginertia="0.00497642 0.00497642 0.00108617"/>
+                <geom type="mesh" mesh="shoulder_yaw_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                <geom type="mesh" mesh="shoulder_yaw_bone_r" material="bone" contype="0" conaffinity="0" group="2"/>
+                <geom type="mesh" mesh="shoulder_yaw_slate" material="slate" contype="0" conaffinity="0" group="2"/>
+                <geom type="mesh" mesh="shoulder_yaw_alu_r" material="alu" contype="0" conaffinity="0" group="2"/>
+                <geom type="capsule" pos="0 0 -0.1" size="0.04 0.065" contype="64" conaffinity="1" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                <body name="right_elbow" pos="0 0 -0.21" quat="0.984727 -0 -0.174108 -0">
+                  <inertial pos="0 0 -0.062" mass="0.5" diaginertia="0.000880208 0.000880208 0.000352083"/>
+                  <geom type="mesh" mesh="elbow_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                  <geom type="mesh" mesh="elbow_slate" material="slate" contype="0" conaffinity="0" group="2"/>
+                  <geom type="capsule" pos="0 0 -0.055" size="0.036 0.025" contype="8" conaffinity="55" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                  <body name="right_wrist_roll" pos="0 0 -0.11">
+                    <inertial pos="0 0 -0.0564706" mass="0.85" diaginertia="0.001275 0.001275 0.00051"/>
+                    <geom type="mesh" mesh="wrist_roll_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                    <geom type="mesh" mesh="wrist_roll_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                    <geom type="mesh" mesh="wrist_roll_alu" material="alu" contype="0" conaffinity="0" group="2"/>
+                    <geom type="capsule" pos="0 0 -0.06" size="0.032 0.03" contype="8" conaffinity="55" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                    <body name="right_wrist_flex" pos="0 0 -0.13">
+                      <inertial pos="0 0 0" mass="0.08" diaginertia="1.66667e-05 1.2e-05 1.66667e-05"/>
+                      <geom type="mesh" mesh="wrist_flex_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                      <body name="right_wrist_dev" pos="0 0 0">
+                        <inertial pos="0 0 -0.055" mass="0.42" diaginertia="0.0003815 0.000574 0.0002555"/>
+                        <geom type="mesh" mesh="wrist_dev_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                        <geom type="mesh" mesh="wrist_dev_bone_r" material="bone" contype="0" conaffinity="0" group="2"/>
+                        <geom type="mesh" mesh="wrist_dev_rubber_r" material="rubber" contype="0" conaffinity="0" group="2"/>
+                        <geom type="mesh" mesh="wrist_dev_alu_r" material="alu" contype="0" conaffinity="0" group="2"/>
+                        <geom type="box" pos="0 0 -0.058" size="0.04 0.014 0.04" friction="1.2 0.02 0.001" contype="8" conaffinity="55" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                        <body name="right_index" pos="0.029 0 -0.102">
+                          <inertial pos="0 0 -0.02" mass="0.022" diaginertia="3.76383e-06 3.76383e-06 1.05967e-06"/>
+                          <geom type="mesh" mesh="finger_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                          <geom type="mesh" mesh="finger_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                          <geom type="capsule" pos="0 0 -0.021" size="0.0085 0.012" friction="1.5 0.02 0.001" contype="8" conaffinity="55" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          <body name="right_index_tip" pos="0 0 -0.042">
+                            <inertial pos="0 0 -0.018" mass="0.016" diaginertia="2.47467e-06 2.47467e-06 6.82667e-07"/>
+                            <geom type="mesh" mesh="finger_tip_rubber" material="rubber" contype="0" conaffinity="0" group="2"/>
+                            <geom type="capsule" pos="0 0 -0.018" size="0.008 0.01" friction="1.5 0.02 0.001" contype="8" conaffinity="55" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          </body>
+                        </body>
+                        <body name="right_middle" pos="0.0097 0 -0.104">
+                          <inertial pos="0 0 -0.02" mass="0.022" diaginertia="3.76383e-06 3.76383e-06 1.05967e-06"/>
+                          <geom type="mesh" mesh="finger_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                          <geom type="mesh" mesh="finger_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                          <geom type="capsule" pos="0 0 -0.021" size="0.0085 0.012" friction="1.5 0.02 0.001" contype="8" conaffinity="55" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          <body name="right_middle_tip" pos="0 0 -0.042">
+                            <inertial pos="0 0 -0.018" mass="0.016" diaginertia="2.47467e-06 2.47467e-06 6.82667e-07"/>
+                            <geom type="mesh" mesh="finger_tip_rubber" material="rubber" contype="0" conaffinity="0" group="2"/>
+                            <geom type="capsule" pos="0 0 -0.018" size="0.008 0.01" friction="1.5 0.02 0.001" contype="8" conaffinity="55" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          </body>
+                        </body>
+                        <body name="right_ring" pos="-0.0097 0 -0.101">
+                          <inertial pos="0 0 -0.02" mass="0.022" diaginertia="3.76383e-06 3.76383e-06 1.05967e-06"/>
+                          <geom type="mesh" mesh="finger_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                          <geom type="mesh" mesh="finger_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                          <geom type="capsule" pos="0 0 -0.021" size="0.0085 0.012" friction="1.5 0.02 0.001" contype="8" conaffinity="55" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          <body name="right_ring_tip" pos="0 0 -0.042">
+                            <inertial pos="0 0 -0.018" mass="0.016" diaginertia="2.47467e-06 2.47467e-06 6.82667e-07"/>
+                            <geom type="mesh" mesh="finger_tip_rubber" material="rubber" contype="0" conaffinity="0" group="2"/>
+                            <geom type="capsule" pos="0 0 -0.018" size="0.008 0.01" friction="1.5 0.02 0.001" contype="8" conaffinity="55" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          </body>
+                        </body>
+                        <body name="right_little" pos="-0.029 0 -0.095">
+                          <inertial pos="0 0 -0.02" mass="0.022" diaginertia="3.76383e-06 3.76383e-06 1.05967e-06"/>
+                          <geom type="mesh" mesh="finger_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                          <geom type="mesh" mesh="finger_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                          <geom type="capsule" pos="0 0 -0.021" size="0.0085 0.012" friction="1.5 0.02 0.001" contype="8" conaffinity="55" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          <body name="right_little_tip" pos="0 0 -0.042">
+                            <inertial pos="0 0 -0.018" mass="0.016" diaginertia="2.47467e-06 2.47467e-06 6.82667e-07"/>
+                            <geom type="mesh" mesh="finger_tip_rubber" material="rubber" contype="0" conaffinity="0" group="2"/>
+                            <geom type="capsule" pos="0 0 -0.018" size="0.008 0.01" friction="1.5 0.02 0.001" contype="8" conaffinity="55" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          </body>
+                        </body>
+                        <body name="right_thumb_swing" pos="0.034 0.008 -0.03">
+                          <inertial pos="0.012 0 -0.015" mass="0.03" diaginertia="5e-06 5e-06 2e-06"/>
+                          <geom type="mesh" mesh="thumb_swing_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                          <geom type="mesh" mesh="thumb_swing_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                          <geom type="capsule" pos="0.0080294 0 -0.0172197" size="0.0095 0.01" quat="0.216433 0 0.976297 0" friction="1.5 0.02 0.001" contype="8" conaffinity="55" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                          <body name="right_thumb" pos="0.0160588 0 -0.0344394">
+                            <inertial pos="0.01 0 -0.012" mass="0.025" diaginertia="3.08333e-06 3.08333e-06 1.35e-06"/>
+                            <geom type="mesh" mesh="thumb_graphite" material="graphite" contype="0" conaffinity="0" group="2"/>
+                            <geom type="mesh" mesh="thumb_bone" material="bone" contype="0" conaffinity="0" group="2"/>
+                            <geom type="capsule" pos="0.0067616 0 -0.0145008" size="0.009 0.007" quat="0.216433 0 0.976297 0" friction="1.5 0.02 0.001" contype="8" conaffinity="55" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                            <body name="right_thumb_tip" pos="0.0135232 0 -0.0290016">
+                              <inertial pos="0.009 0 -0.011" mass="0.02" diaginertia="1.98167e-06 1.98167e-06 9.63333e-07"/>
+                              <geom type="mesh" mesh="thumb_tip_rubber" material="rubber" contype="0" conaffinity="0" group="2"/>
+                              <geom type="capsule" pos="0.0059164 0 -0.0126882" size="0.0085 0.006" quat="0.216433 0 0.976297 0" friction="1.5 0.02 0.001" contype="8" conaffinity="55" group="3" rgba="0.3 0.6 0.9 0.25"/>
+                            </body>
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <motor name="left_hip_pitch" joint="left_hip_pitch" ctrlrange="-120 120"/>
+    <motor name="left_hip_roll" joint="left_hip_roll" ctrlrange="-120 120"/>
+    <motor name="left_hip_yaw" joint="left_hip_yaw" ctrlrange="-60 60"/>
+    <motor name="left_knee" joint="left_knee" ctrlrange="-240 240"/>
+    <motor name="left_ankle_pitch" joint="left_ankle_pitch" ctrlrange="-192 192"/>
+    <motor name="left_ankle_roll" joint="left_ankle_roll" ctrlrange="-120 120"/>
+    <motor name="right_hip_pitch" joint="right_hip_pitch" ctrlrange="-120 120"/>
+    <motor name="right_hip_roll" joint="right_hip_roll" ctrlrange="-120 120"/>
+    <motor name="right_hip_yaw" joint="right_hip_yaw" ctrlrange="-60 60"/>
+    <motor name="right_knee" joint="right_knee" ctrlrange="-240 240"/>
+    <motor name="right_ankle_pitch" joint="right_ankle_pitch" ctrlrange="-192 192"/>
+    <motor name="right_ankle_roll" joint="right_ankle_roll" ctrlrange="-120 120"/>
+    <motor name="waist_yaw" joint="waist_yaw" ctrlrange="-36 36"/>
+    <motor name="torso" joint="torso" ctrlrange="-170 170"/>
+  </actuator>
+  <equality>
+  </equality>
+  <sensor>
+    <touch name="left_touch" site="left_sole"/>
+    <framepos name="left_pos" objtype="site" objname="left_sole"/>
+    <framelinvel name="left_vel" objtype="site" objname="left_sole"/>
+    <touch name="right_touch" site="right_sole"/>
+    <framepos name="right_pos" objtype="site" objname="right_sole"/>
+    <framelinvel name="right_vel" objtype="site" objname="right_sole"/>
+  </sensor>
+  <keyframe>
+    <key name="home" qpos="0 0 0.836995 1 0 0 0 -0.25 0 0 0.5 -0.25 0 -0.25 0 0 0.5 -0.25 0 0 0"/>
+  </keyframe>
+</mujoco>

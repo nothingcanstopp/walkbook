@@ -1,0 +1,69 @@
+# What imago.xml does not say. Everything here is optional: delete a line and walkbook guesses it.
+
+drive = ["waist_yaw", "torso"]  # the policy moves the waist too, not only the legs
+
+# peak and rated torque in N m, no-load speed in rad/s,
+# servo gains, and how far one unit of policy output moves the joint (rad)
+[joint."*_hip_pitch"]
+peak = 120
+rated = 40
+speed = 20.9
+kp = 150
+kd = 6
+scale = 0.6
+
+[joint."*_hip_roll"]
+peak = 120
+rated = 40
+speed = 20.9
+kp = 150
+kd = 6
+scale = 0.3
+
+[joint."*_hip_yaw"]
+peak = 60
+rated = 20
+speed = 20.4
+kp = 80
+kd = 3
+scale = 0.3
+
+[joint."*_knee"]
+peak = 240
+rated = 60
+speed = 25.1
+kp = 200
+kd = 6
+scale = 0.7
+
+[joint."*_ankle_pitch"]
+peak = 192
+rated = 64
+speed = 26.2
+kp = 80
+kd = 2
+scale = 0.4
+
+[joint."*_ankle_roll"]
+peak = 120
+rated = 40
+speed = 41.9
+kp = 60
+kd = 1.5
+scale = 0.25
+
+[joint.waist_yaw]
+peak = 36
+rated = 11
+speed = 50.3
+kp = 100
+kd = 4
+scale = 0.3
+
+[joint.torso]
+peak = 170
+rated = 60
+speed = 8.4
+kp = 200
+kd = 8
+scale = 0.3
