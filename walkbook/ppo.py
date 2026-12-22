@@ -49,10 +49,10 @@ class Normalizer:
 
 
 class Agent:
-    def __init__(self, n_obs: int, n_priv: int, n_act: int):
+    def __init__(self, n_obs: int, n_priv: int, n_act: int, noise: float = NOISE):
         self.actor = mlp(n_obs, (256, 256, 128), n_act)
         self.critic = mlp(n_priv, (512, 256, 128), 1)
-        self.log_std = nn.Parameter(torch.full((n_act,), float(np.log(NOISE))))
+        self.log_std = nn.Parameter(torch.full((n_act,), float(np.log(noise))))
         self.norm, self.norm_v = Normalizer(n_obs), Normalizer(n_priv)
         self.opt = torch.optim.Adam([*self.actor.parameters(), *self.critic.parameters(), self.log_std], lr=1e-3)
         self.lr, self.iter = 1e-3, 0
@@ -168,7 +168,7 @@ def train(world, out: Path, updates: int = 1500, seed: int = 0, resume: bool = F
     robot, robots = world.robot, world.n
     out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(seed)
-    agent = Agent(world.n_obs, world.n_priv, world.na)
+    agent = Agent(world.n_obs, world.n_priv, world.na, getattr(world, "noise", NOISE))
     ckpt = out / "last.pt"
     if resume:
         agent.load(ckpt)
