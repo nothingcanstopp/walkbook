@@ -167,7 +167,7 @@ def main() -> int:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--cores", type=int, default=32, help="how many to rent")
     p.add_argument("--flavor", help="a RunPod CPU type, instead of the cheapest with that many cores")
-    p.add_argument("--hours", type=float, default=2.0, help="the rented machine is removed after this long, whatever happens")
+    p.add_argument("--hours", type=float, default=2.0, help="RunPod stops the rented machine after this long, whatever happens")
     p.add_argument("--at", help="address of a machine where `python -m walkbook.job` runs, instead of renting")
     p.add_argument("--token", help="the token that machine printed")
     p.add_argument("--list", action="store_true", help="rented machines that are still there")
