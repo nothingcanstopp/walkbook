@@ -197,6 +197,8 @@ far, with the curves next to them. They get the newest policy every five updates
 robots in your browser, not the ones being trained. With the page open the run did 51 k steps a
 second on my machine, without it 56 k.
 
+![five robots and the curves, nine minutes into a run](docs/watch.jpg)
+
 ## The reward, one line each
 
 Per second, set in `walkbook/env.py`. Change any of them under `[reward]` in the toml.
