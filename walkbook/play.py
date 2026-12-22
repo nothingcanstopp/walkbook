@@ -30,6 +30,7 @@ class Policy:
             raise R.CannotTrain(f"{path} does not exist")
         self.path = path
         self.doc = doc = json.loads(path.read_text())
+        self.kind = doc.get("kind", "walk")
         self.mean, self.std = np.array(doc["mean"]), np.array(doc["std"])
         self.layers = [(np.array(l["w"]), np.array(l["b"])) for l in doc["layers"]]
 
@@ -48,13 +49,23 @@ class Policy:
         if not path.is_file():
             raise R.CannotTrain(f"{self.path} was trained on {Path(doc['robot']).name}, which is not at {path}. Say where it is with --robot")
         side = here / doc["config"] if doc.get("config") else None
-        robot = R.load(path, side if side and side.is_file() else None)
+        robot = R.load(path, side if side and side.is_file() else None, whole=self.kind == "mimic")
         if robot.drive != doc["drive"]:
             raise R.CannotTrain(f"{self.path} drives {len(doc['drive'])} joints that are not the ones {robot.path.name} has now")
         robot.stance, robot.scale = doc["stance"], doc["scale"]
         robot.height, robot.walk_speed, robot.stride_hz, robot.swing = doc["height"], doc["walk_speed"], doc["stride_hz"], doc["swing"]
         R.regain(robot, doc["kp"], doc["kd"])
         return robot
+
+    def clip(self, robot: Robot, file: str | Path | None = None):
+        """The recording a mimic policy follows."""
+        from .mimic import Clip
+
+        c = self.doc["clip"]
+        path = Path(file) if file else self.path.parent / c["file"]
+        if not path.is_file():
+            raise R.CannotTrain(f"{self.path} follows {Path(c['file']).name}, which is not at {path}. Say where it is with --clip")
+        return Clip(robot, path, c["fps"], c["start"], c["end"])
 
 
 class Walker:
@@ -111,6 +122,74 @@ class Walker:
         return s[self.lay.pos:self.lay.pos + 3].copy(), float(yaw_of(rel)), up
 
 
+def motors(robot: Robot, peak_tau: np.ndarray, rms: np.ndarray, peak_qd: np.ndarray) -> dict:
+    """For every driven joint, what the motion asked of the motor and how much of the motor that is."""
+    joints = {}
+    for k, j in enumerate(robot.drive):
+        row = {"peak_nm": round(float(peak_tau[k]), 2), "rms_nm": round(float(rms[k]), 2), "peak_rad_s": round(float(peak_qd[k]), 2)}
+        if j in robot.peak:
+            row["share_of_peak_torque"] = round(float(peak_tau[k] / robot.peak[j]), 3)
+        if j in robot.rated:
+            row["share_of_rated_torque"] = round(float(rms[k] / robot.rated[j]), 3)
+        if j in robot.speed:
+            row["share_of_no_load_speed"] = round(float(peak_qd[k] / robot.speed[j]), 3)
+        joints[j] = row
+    return joints
+
+
+def follow(robot: Robot, policy: Policy, clip) -> dict:
+    """Play a mimic policy through its clip once. When it loses the clip it is put back on it and goes on."""
+    from . import mimic
+
+    m, lay = robot.model, Layout(robot)
+    d = mujoco.MjData(m)
+    s0 = np.zeros(mujoco.mj_stateSize(m, mujoco.mjtState.mjSTATE_FULLPHYSICS))
+    mujoco.mj_getState(m, d, s0, mujoco.mjtState.mjSTATE_FULLPHYSICS)
+    state = s0.copy()
+    na = len(robot.drive)
+
+    def onto(frame: int) -> None:
+        mujoco.mj_setState(m, d, clip.state(lay, s0, np.array([frame]))[0], mujoco.mjtState.mjSTATE_FULLPHYSICS)
+        mujoco.mj_forward(m, d)
+
+    onto(0)
+    last = np.zeros(na)
+    lost = []
+    peak_tau, peak_qd, sq, count = np.zeros(na), np.zeros(na), np.zeros(na), 0
+    joint_sq, base, ends = 0.0, [], []
+    for f in range(clip.n - 1):
+        mujoco.mj_getState(m, d, state, mujoco.mjtState.mjSTATE_FULLPHYSICS)
+        a = policy(mimic.observe(lay, clip, state, f, last))
+        d.ctrl[lay.act] = np.clip(clip.q[f + 1] + lay.scale * a, lay.lo, lay.hi)
+        for _ in range(DECIMATION):
+            mujoco.mj_step(m, d)
+            tau, qd = d.sensordata[lay.frc], d.qvel[lay.qd - 1 - m.nq]
+            peak_tau, peak_qd = np.maximum(peak_tau, np.abs(tau)), np.maximum(peak_qd, np.abs(qd))
+            sq += tau ** 2
+            count += 1
+        last = a
+        g = f + 1
+        off = d.qpos[lay.pos - 1:lay.pos + 2] - clip.pos[g]
+        turn = float(np.linalg.norm(mimic._between(d.qpos[lay.pos + 2:lay.pos + 6], clip.quat[g])))
+        err = d.xpos[clip.ends] - clip.at[g]
+        if not np.isfinite(d.qpos).all() or abs(off[2]) > 0.25 or np.linalg.norm(off[:2]) > 0.5 or turn > 0.9 or (np.abs(err[:, 2]) > 0.3).any():
+            lost.append(round(g * STEP, 2))
+            onto(g)
+            last = np.zeros(na)
+            continue
+        joint_sq += float(((d.qpos[lay.q - 1] - clip.q[g]) ** 2).mean())
+        base.append(float(np.linalg.norm(off)))
+        ends.append(float(np.linalg.norm(err, axis=1).mean()))
+    kept = max(len(base), 1)
+    return {
+        "clip": clip.name, "seconds": round((clip.n - 1) * STEP, 2), "lost": len(lost), "lost_at_s": lost,
+        "joints_off_deg": round(math.degrees(math.sqrt(joint_sq / kept)), 2),
+        "base_off_cm": round(100 * float(np.mean(base or [0])), 1), "base_off_cm_most": round(100 * float(np.max(base or [0])), 1),
+        "ends_off_cm": round(100 * float(np.mean(ends or [0])), 1),
+        "joints": motors(robot, peak_tau, np.sqrt(sq / max(count, 1)), peak_qd),
+    }
+
+
 def walk(walker: Walker, speed: float, seconds: float) -> dict:
     robot, lay = walker.robot, walker.lay
     walker.stand()
@@ -144,17 +223,7 @@ def walk(walker: Walker, speed: float, seconds: float) -> dict:
             falls.append(round((i + 1) * STEP, 2))
             walker.stand(last_xy if np.isfinite(last_xy).all() else (0.0, 0.0), yaw0)
             was_down[:] = True
-    rms = np.sqrt(sq / max(count, 1))
-    joints = {}
-    for k, j in enumerate(robot.drive):
-        row = {"peak_nm": round(float(peak_tau[k]), 2), "rms_nm": round(float(rms[k]), 2), "peak_rad_s": round(float(peak_qd[k]), 2)}
-        if j in robot.peak:
-            row["share_of_peak_torque"] = round(float(peak_tau[k] / robot.peak[j]), 3)
-        if j in robot.rated:
-            row["share_of_rated_torque"] = round(float(rms[k] / robot.rated[j]), 3)
-        if j in robot.speed:
-            row["share_of_no_load_speed"] = round(float(peak_qd[k] / robot.speed[j]), 3)
-        joints[j] = row
+    joints = motors(robot, peak_tau, np.sqrt(sq / max(count, 1)), peak_qd)
     return {
         "asked_mps": round(speed, 3), "seconds": seconds, "falls": len(falls), "fell_at_s": falls,
         "forward_m": round(forward, 3), "sideways_m": round(sideways, 3), "speed_mps": round(forward / seconds, 3),
@@ -203,7 +272,14 @@ def _table(joints: dict) -> list[str]:
 
 def show(rep: dict) -> str:
     rows = []
-    for w in rep["walks"]:
+    for c in rep.get("clips", []):
+        rows.append(f"{rep['robot']} copying {c['clip']}: {c['seconds']:g} s")
+        rows.append(f"  lost it  {c['lost']}" + (f" (at {', '.join(f'{t:g}' for t in c['lost_at_s'][:12])}{' ...' if c['lost'] > 12 else ''} s)" if c["lost"] else ""))
+        rows.append(f"  joints   {c['joints_off_deg']:.1f} deg off the recording")
+        rows.append(f"  base     {c['base_off_cm']:.1f} cm off, {c['base_off_cm_most']:.1f} cm at most")
+        rows.append(f"  ends     hands and feet {c['ends_off_cm']:.1f} cm off")
+        rows += ["", *_table(c["joints"]), ""]
+    for w in rep.get("walks", []):
         rows.append(f"{rep['robot']}: {w['seconds']:g} s, asked for {w['asked_mps']:.2f} m/s")
         rows.append(f"  went     {w['forward_m']:.2f} m forward, {w['speed_mps']:.2f} m/s")
         rows.append(f"  drift    {abs(w['sideways_m']):.2f} m off the line, turned {abs(w['turned_deg']):.1f} deg")
@@ -213,11 +289,5 @@ def show(rep: dict) -> str:
         rows.append(f"  height   {w['height_m']:.2f} m")
         if w["steps"]:
             rows.append(f"  steps    {w['steps']}, {w['stride_m']:.2f} m a stride")
-        rows.append("")
-        rows.append(f"  {'joint':26s} {'peak torque':>12s} {'of peak':>8s} {'rms':>9s} {'of rated':>9s} {'peak speed':>11s} {'of no-load':>11s}")
-        for j, r in w["joints"].items():
-            pct = lambda k: f"{r[k] * 100:.0f} %" if k in r else "-"
-            rows.append(f"  {j:26s} {r['peak_nm']:8.1f} N m {pct('share_of_peak_torque'):>8s} {r['rms_nm']:5.1f} N m {pct('share_of_rated_torque'):>9s} "
-                        f"{r['peak_rad_s']:5.1f} rad/s {pct('share_of_no_load_speed'):>11s}")
-        rows.append("")
+        rows += ["", *_table(w["joints"]), ""]
     return "\n".join(rows)
