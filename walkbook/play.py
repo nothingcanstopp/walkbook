@@ -163,12 +163,42 @@ def walk(walker: Walker, speed: float, seconds: float) -> dict:
     }
 
 
-def report(policy_path: Path, speeds: list[float] | None = None, seconds: float = 20.0, model: str | None = None) -> dict:
+def report(policy_path: Path, speeds: list[float] | None = None, seconds: float = 20.0, model: str | None = None, clip: str | None = None) -> dict:
     policy = Policy(policy_path)
     robot = policy.robot(model)
-    walker = Walker(robot, policy)
-    walks = [walk(walker, v, seconds) for v in (speeds or [robot.walk_speed])]
-    return {"robot": robot.name, "kg": round(robot.mass, 2), "updates": policy.doc["updates"], "training_steps": policy.doc["steps"], "walks": walks}
+    rep = {"robot": robot.name, "kg": round(robot.mass, 2), "updates": policy.doc["updates"], "training_steps": policy.doc["steps"]}
+    if policy.kind == "mimic":
+        rep["clips"] = [follow(robot, policy, policy.clip(robot, clip))]
+    else:
+        walker = Walker(robot, policy)
+        rep["walks"] = [walk(walker, v, seconds) for v in (speeds or [robot.walk_speed])]
+    return rep
+
+
+def _table(joints: dict) -> list[str]:
+    rows = [f"  {'joint':26s} {'peak torque':>12s} {'of peak':>8s} {'rms':>9s} {'of rated':>9s} {'peak speed':>11s} {'of no-load':>11s}"]
+    for j, r in joints.items():
+        pct = lambda k: f"{r[k] * 100:.0f} %" if k in r else "-"
+        rows.append(f"  {j:26s} {r['peak_nm']:8.1f} N m {pct('share_of_peak_torque'):>8s} {r['rms_nm']:5.1f} N m {pct('share_of_rated_torque'):>9s} "
+                    f"{r['peak_rad_s']:5.1f} rad/s {pct('share_of_no_load_speed'):>11s}")
+    # the short answer under the table
+    rows.append("")
+    worst = lambda k: max(((r[k], j) for j, r in joints.items() if k in r), default=None)
+    top = worst("share_of_peak_torque")
+    if top is None:
+        rows.append("  no torque limits are known, so there is nothing to compare the torques with")
+    elif top[0] >= 0.98:
+        hit = [j for j, r in joints.items() if r.get("share_of_peak_torque", 0) >= 0.98]
+        rows.append(f"  {', '.join(hit)} ran into the torque limit: too small a motor for this motion")
+    else:
+        rows.append(f"  no motor reached its torque limit. Closest: {top[1]} at {top[0] * 100:.0f} %")
+    hot = worst("share_of_rated_torque")
+    if hot and hot[0] > 1:
+        rows.append(f"  {hot[1]} holds {hot[0] * 100:.0f} % of its rated torque on average: it would run hot")
+    fast = worst("share_of_no_load_speed")
+    if fast and fast[0] > 1:
+        rows.append(f"  {fast[1]} has to turn at {fast[0] * 100:.0f} % of its no-load speed: the real motor cannot")
+    return rows
 
 
 def show(rep: dict) -> str:
