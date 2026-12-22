@@ -74,7 +74,11 @@ def cloud(args) -> int:
     if args.threads:
         argv += ["--threads", str(args.threads)]
     out = Path(args.out) / (args.name or robot.name)
-    path = C.run(Path(args.robot), argv, out, args.config, None, args.at, args.token, args.cores, args.hours, args.flavor)
+    try:
+        path = C.run(Path(args.robot), argv, out, args.config, None, args.at, args.token, args.cores, args.hours, args.flavor)
+    except KeyboardInterrupt:
+        print("\nstopped. Nothing was fetched")
+        return 130
     print(f"\nsaved {path}\n")
     print(row(out))
     print(f"\nnext: walkbook play {out}")
