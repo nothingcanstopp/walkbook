@@ -1,4 +1,4 @@
-"""walkbook look | train | mimic | play | export | times"""
+"""walkbook look | train | mimic | cloud | play | export | times"""
 
 from __future__ import annotations
 
@@ -54,6 +54,31 @@ def mimic(args) -> int:
     if not args.name:
         args.name = f"{robot.name}_{clip.name}"
     return _run(args, robot, Mimic(robot, clip, args.robots, args.threads or machine.fast_cores(), args.seed))
+
+
+def cloud(args) -> int:
+    from . import cloud as C
+
+    if args.list:
+        for p in C.listed():
+            print(p.get("id"), p.get("name"), p.get("status"), f"${p.get('cost')} an hour")
+        return 0
+    if args.stop:
+        C.give_back(args.stop)
+        return 0
+    if not args.robot:
+        raise CannotTrain("which robot?")
+    robot = load(args.robot, args.config)  # a robot that cannot be read should fail here, not on a rented machine
+    print(robot.describe(), "\n")
+    argv = ["train", "--updates", str(args.updates), "--robots", str(args.robots), "--seed", str(args.seed)]
+    if args.threads:
+        argv += ["--threads", str(args.threads)]
+    out = Path(args.out) / (args.name or robot.name)
+    path = C.run(Path(args.robot), argv, out, args.config, None, args.at, args.token, args.cores, args.hours, args.flavor)
+    print(f"\nsaved {path}\n")
+    print(row(out))
+    print(f"\nnext: walkbook play {out}")
+    return 0
 
 
 def play(args) -> int:
@@ -126,6 +151,24 @@ def main() -> int:
     p.add_argument("--end", type=float, help="seconds into the clip")
     knobs(p)
     p.set_defaults(func=mimic)
+
+    p = sub.add_parser("cloud", help="train on a rented machine, or on another one of yours")
+    p.add_argument("robot", nargs="?")
+    p.add_argument("--config", help="a .toml other than the one next to the robot")
+    p.add_argument("--name", help="folder name under runs/")
+    p.add_argument("--out", default="runs")
+    p.add_argument("--updates", type=int, default=1500)
+    p.add_argument("--robots", type=int, default=4096)
+    p.add_argument("--threads", type=int, help="default: all the cores of the other machine")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--cores", type=int, default=32, help="how many to rent")
+    p.add_argument("--flavor", help="a RunPod CPU type, instead of the cheapest with that many cores")
+    p.add_argument("--hours", type=float, default=2.0, help="the rented machine is removed after this long, whatever happens")
+    p.add_argument("--at", help="address of a machine where `python -m walkbook.job` runs, instead of renting")
+    p.add_argument("--token", help="the token that machine printed")
+    p.add_argument("--list", action="store_true", help="rented machines that are still there")
+    p.add_argument("--stop", metavar="ID", help="give one back")
+    p.set_defaults(func=cloud)
 
     p = sub.add_parser("play", help="walk a trained policy and print what it measured")
     p.add_argument("run", help="a run folder or a policy.json")
