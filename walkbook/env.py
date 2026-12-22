@@ -2,8 +2,10 @@
 
 One policy step is one call into mujoco.rollout: four physics steps for every robot, spread over the
 cores. Observations, rewards and resets are numpy over the whole batch. The policy speaks in joint
-targets around the stance, target = stance + reach * action, and the model's own position servos turn
-that into torque on every physics step, up to the motor's limit.
+targets around the stance, target = stance + fold + reach * action, and the model's own position servos
+turn that into torque on every physics step, up to the motor's limit. The fold is not learned: while the
+robot is told to move, the stride clock bends each leg in turn so that its sole comes off the floor.
+Without it the policy finds that shuffling pays almost as well as stepping and never lifts a foot.
 
 What the policy sees: turning rate and the direction of gravity in the base frame, the command, a
 stride clock, the driven joints' angles and speeds, and its own last action. The critic also gets the
