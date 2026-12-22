@@ -300,11 +300,15 @@ recording and how far off it was.
 
 What I measured, on the 30 seconds of walking in the command above: with no policy at all the robot
 is off the recording in under a second. After 300 updates, 17 minutes, it follows all 30 seconds
-without losing them, 4.3 degrees off in the joints and 5 cm at the hands and feet. It runs at 30 k
-steps a second.
+without losing them, 4.3 degrees off in the joints and 5 cm at the hands and feet. The full 1500
+updates took 79 minutes at 32 k steps a second. At the end it is 2.4 degrees and 2.5 cm off, and
+the base stays within 9 cm of where the recording has it.
 
 I have only tried this one walking clip. A dance or a jump is harder, and I do not know how long
 those take.
+
+Comparing hands and feet around the robot's own base, not in the room, is from BeyondMimic. I read
+it in [m1mic-mlx](https://github.com/VittorioPastore/m1mic-mlx).
 
 ## Measured times
 
