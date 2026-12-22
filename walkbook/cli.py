@@ -1,0 +1,114 @@
+"""walkbook look | train | play | export | times"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import statistics
+import sys
+from pathlib import Path
+
+from .robot import CannotTrain, load
+
+
+def look(args) -> int:
+    print(load(args.robot, args.config).describe())
+    return 0
+
+
+def train(args) -> int:
+    from . import ppo
+
+    robot = load(args.robot, args.config)
+    print(robot.describe(), "\n")
+    out = Path(args.out) / (args.name or robot.name)
+    path = ppo.train(robot, out, args.updates, args.robots, args.threads, args.seed, args.resume)
+    print(f"\nsaved {path}\n")
+    print(row(out))
+    print(f"\nnext: walkbook play {out}")
+    return 0
+
+
+def play(args) -> int:
+    from . import play as P
+
+    rep = P.report(args.run, args.speed, args.seconds)
+    print(P.show(rep))
+    if args.json:
+        Path(args.json).write_text(json.dumps(rep, indent=1))
+        print(f"saved {args.json}")
+    return 0
+
+
+def export(args) -> int:
+    from . import export as E
+
+    out = E.page(Path(args.run), Path(args.out) if args.out else None)
+    print(f"saved {out} ({out.stat().st_size / 1e6:.1f} MB). Open it in a browser, or put it anywhere that serves files.")
+    return 0
+
+
+def row(run: Path) -> str:
+    """One line of the README's table, from a run that finished on this machine."""
+    info = json.loads((run / "run.json").read_text())
+    log = [json.loads(line) for line in (run / "log.jsonl").read_text().splitlines()]
+    fps = statistics.median(r["fps"] for r in log)
+    last = log[-1]
+    return (f"| {info['chip']} | {info['cores']} | {info['ram_gb']} GB | {info['robot']} | {info['robots']} x {info['threads']} | "
+            f"{last['iter']} | {last['steps'] / 1e6:.0f} M | {fps / 1e3:.1f} k | {last['minutes']:.1f} min |")
+
+
+def times(args) -> int:
+    print("| chip | cores | memory | robot | robots x threads | updates | steps | steps per second | wall time |")
+    print("|---|---|---|---|---|---|---|---|---|")
+    print(row(Path(args.run)))
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="walkbook", description="Teach a legged robot to walk on a MacBook.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("look", help="read a robot file and say what was found in it")
+    p.add_argument("robot")
+    p.add_argument("--config", help="a .toml other than the one next to the robot")
+    p.set_defaults(func=look)
+
+    p = sub.add_parser("train", help="train a walk")
+    p.add_argument("robot")
+    p.add_argument("--config", help="a .toml other than the one next to the robot")
+    p.add_argument("--name", help="folder name under runs/ (default: the robot's)")
+    p.add_argument("--out", default="runs")
+    p.add_argument("--updates", type=int, default=1500)
+    p.add_argument("--robots", type=int, default=4096)
+    p.add_argument("--threads", type=int, help="default: the performance cores")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--resume", action="store_true", help="carry on from the last checkpoint")
+    p.set_defaults(func=train)
+
+    p = sub.add_parser("play", help="walk a trained policy and print what it measured")
+    p.add_argument("run", help="a run folder or a policy.json")
+    p.add_argument("--speed", type=float, nargs="+", help="m/s to ask for; several give several walks")
+    p.add_argument("--seconds", type=float, default=20.0)
+    p.add_argument("--json", help="also write the report here")
+    p.set_defaults(func=play)
+
+    p = sub.add_parser("export", help="one web page with the robot walking in it")
+    p.add_argument("run", help="a run folder or a policy.json")
+    p.add_argument("-o", "--out", help="default: <run>/<robot>.html")
+    p.set_defaults(func=export)
+
+    p = sub.add_parser("times", help="this machine's row for the table in the README")
+    p.add_argument("run", help="a finished run folder")
+    p.set_defaults(func=times)
+
+    args = ap.parse_args()
+    try:
+        return args.func(args)
+    except CannotTrain as e:
+        print(f"walkbook: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
