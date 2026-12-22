@@ -103,9 +103,8 @@ def follow(far: Far, body: bytes, argv: list[str], out: Path, robot: Path, confi
     """Send the job, print its log as it grows, fetch the run."""
     from urllib.parse import quote
 
-    before = (far.state() or {}).get("held", 0.0)
     far.ask("PUT", "/job?argv=" + quote(json.dumps(argv)), body, timeout=600)
-    seen, state, quiet, held = 0, "running", 0, 0.0
+    seen, state, quiet = 0, "running", 0
     while state == "running":
         time.sleep(5)
         # the state is read first: whatever the log holds after the run has ended is all of it
@@ -122,9 +121,7 @@ def follow(far: Far, body: bytes, argv: list[str], out: Path, robot: Path, confi
         quiet = 0
         seen += len(text)
         print(text.decode(errors="replace"), end="", flush=True)
-        state, held = info["state"], info.get("held", 0.0) - before
-    if held > 5:
-        print(f"\nthat machine was held back for {held:.0f} s of this run: it asked for more processor than it was given", flush=True)
+        state = info["state"]
     if state != "done":
         raise CannotTrain("the run failed on the other machine, its log is above")
 
