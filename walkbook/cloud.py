@@ -242,7 +242,10 @@ def give_back(pod_id: str) -> None:
         runpod("DELETE", f"/pods/{pod_id}")
         print(f"gave {pod_id} back", flush=True)
     except CannotTrain as e:
-        print(f"could not remove {pod_id} ({e}). Check with `walkbook cloud --list`", flush=True)
+        if "said 404" in str(e):
+            print(f"{pod_id} is gone already", flush=True)
+        else:
+            print(f"could not remove {pod_id} ({e}). Check with `walkbook cloud --list`", flush=True)
 
 
 def listed() -> list[dict]:
