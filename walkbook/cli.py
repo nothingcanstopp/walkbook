@@ -1,4 +1,4 @@
-"""walkbook look | train | play | export | times"""
+"""walkbook look | train | mimic | play | export | times"""
 
 from __future__ import annotations
 
@@ -44,10 +44,22 @@ def train(args) -> int:
     return _run(args, robot, Walk(robot, args.robots, args.threads or machine.fast_cores(), args.seed))
 
 
+def mimic(args) -> int:
+    from . import machine
+    from .mimic import Clip, Mimic
+
+    robot = load(args.robot, args.config, whole=True)
+    clip = Clip(robot, args.clip, args.fps, args.start, args.end)
+    print(f"{robot.name} copying {clip.name}: {clip.n * 0.02:.0f} s of motion, {len(robot.drive)} joints\n")
+    if not args.name:
+        args.name = f"{robot.name}_{clip.name}"
+    return _run(args, robot, Mimic(robot, clip, args.robots, args.threads or machine.fast_cores(), args.seed))
+
+
 def play(args) -> int:
     from . import play as P
 
-    rep = P.report(args.run, args.speed, args.seconds, args.robot)
+    rep = P.report(args.run, args.speed, args.seconds, args.robot, args.clip)
     print(P.show(rep))
     if args.json:
         Path(args.json).write_text(json.dumps(rep, indent=1))
@@ -58,7 +70,7 @@ def play(args) -> int:
 def export(args) -> int:
     from . import export as E
 
-    out = E.page(Path(args.run), Path(args.out) if args.out else None, args.robot)
+    out = E.page(Path(args.run), Path(args.out) if args.out else None, args.robot, args.clip)
     print(f"saved {out} ({out.stat().st_size / 1e6:.1f} MB). Open it in a browser, or put it anywhere that serves files.")
     return 0
 
@@ -106,18 +118,29 @@ def main() -> int:
     knobs(p)
     p.set_defaults(func=train)
 
+    p = sub.add_parser("mimic", help="train the robot to copy a recorded motion")
+    p.add_argument("robot")
+    p.add_argument("clip", help="csv: base position, base quaternion (x y z w), joint angles")
+    p.add_argument("--fps", type=float, default=30.0)
+    p.add_argument("--start", type=float, default=0.0, help="seconds into the clip")
+    p.add_argument("--end", type=float, help="seconds into the clip")
+    knobs(p)
+    p.set_defaults(func=mimic)
+
     p = sub.add_parser("play", help="walk a trained policy and print what it measured")
     p.add_argument("run", help="a run folder or a policy.json")
     p.add_argument("--speed", type=float, nargs="+", help="m/s to ask for; several give several walks")
     p.add_argument("--seconds", type=float, default=20.0)
     p.add_argument("--json", help="also write the report here")
     p.add_argument("--robot", help="the robot file, if it is not where the policy remembers it")
+    p.add_argument("--clip", help="the motion file of a mimic policy, if it has moved")
     p.set_defaults(func=play)
 
     p = sub.add_parser("export", help="one web page with the robot walking in it")
     p.add_argument("run", help="a run folder or a policy.json")
     p.add_argument("-o", "--out", help="default: <run>/<robot>.html")
     p.add_argument("--robot", help="the robot file, if it is not where the policy remembers it")
+    p.add_argument("--clip", help="the motion file of a mimic policy, if it has moved")
     p.set_defaults(func=export)
 
     p = sub.add_parser("times", help="this machine's row for the table in the README")
