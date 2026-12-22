@@ -17,7 +17,18 @@ def _sysctl(key: str) -> str:
 def fast_cores() -> int:
     """Performance cores on Apple Silicon (the efficiency cores slow the pool down), all cores elsewhere."""
     n = _sysctl("hw.perflevel0.physicalcpu") if platform.system() == "Darwin" else ""
-    return int(n) if n.isdigit() and int(n) > 0 else (os.cpu_count() or 1)
+    if n.isdigit() and int(n) > 0:
+        return int(n)
+    n = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 1)
+    # a container is often given fewer cores than the machine under it has
+    try:
+        with open("/sys/fs/cgroup/cpu.max") as f:
+            quota, period = f.read().split()
+        if quota != "max":
+            n = min(n, max(1, round(int(quota) / int(period))))
+    except (OSError, ValueError):
+        pass
+    return n
 
 
 def describe() -> dict:
