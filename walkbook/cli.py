@@ -32,7 +32,7 @@ def train(args) -> int:
 def play(args) -> int:
     from . import play as P
 
-    rep = P.report(args.run, args.speed, args.seconds)
+    rep = P.report(args.run, args.speed, args.seconds, args.robot)
     print(P.show(rep))
     if args.json:
         Path(args.json).write_text(json.dumps(rep, indent=1))
@@ -43,7 +43,7 @@ def play(args) -> int:
 def export(args) -> int:
     from . import export as E
 
-    out = E.page(Path(args.run), Path(args.out) if args.out else None)
+    out = E.page(Path(args.run), Path(args.out) if args.out else None, args.robot)
     print(f"saved {out} ({out.stat().st_size / 1e6:.1f} MB). Open it in a browser, or put it anywhere that serves files.")
     return 0
 
@@ -91,11 +91,13 @@ def main() -> int:
     p.add_argument("--speed", type=float, nargs="+", help="m/s to ask for; several give several walks")
     p.add_argument("--seconds", type=float, default=20.0)
     p.add_argument("--json", help="also write the report here")
+    p.add_argument("--robot", help="the robot file, if it is not where the policy remembers it")
     p.set_defaults(func=play)
 
     p = sub.add_parser("export", help="one web page with the robot walking in it")
     p.add_argument("run", help="a run folder or a policy.json")
     p.add_argument("-o", "--out", help="default: <run>/<robot>.html")
+    p.add_argument("--robot", help="the robot file, if it is not where the policy remembers it")
     p.set_defaults(func=export)
 
     p = sub.add_parser("times", help="this machine's row for the table in the README")

@@ -91,9 +91,9 @@ class Pack:
         return base64.b64encode(gzip.compress(b"".join(self.parts), 9)).decode()
 
 
-def page(run: Path, out: Path | None = None) -> Path:
+def page(run: Path, out: Path | None = None, model: str | None = None) -> Path:
     policy = Policy(run)
-    robot = policy.robot()
+    robot = policy.robot(model)
     doc = policy.doc
     xml, m = physics_xml(robot)
     lay = Layout(dataclasses.replace(robot, model=m))

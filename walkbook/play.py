@@ -41,10 +41,14 @@ class Policy:
                 x = np.where(x > 0, x, np.expm1(np.minimum(x, 0)))
         return np.clip(x, -1, 1)
 
-    def robot(self) -> Robot:
+    def robot(self, model: str | Path | None = None) -> Robot:
         """The robot this policy was trained on, with the stance and gains it was trained with."""
         doc, here = self.doc, self.path.parent
-        robot = R.load(here / doc["robot"], here / doc["config"] if doc.get("config") else None)
+        path = Path(model) if model else here / doc["robot"]
+        if not path.is_file():
+            raise R.CannotTrain(f"{self.path} was trained on {Path(doc['robot']).name}, which is not at {path}. Say where it is with --robot")
+        side = here / doc["config"] if doc.get("config") else None
+        robot = R.load(path, side if side and side.is_file() else None)
         if robot.drive != doc["drive"]:
             raise R.CannotTrain(f"{self.path} drives {len(doc['drive'])} joints that are not the ones {robot.path.name} has now")
         robot.stance, robot.scale = doc["stance"], doc["scale"]
@@ -159,9 +163,9 @@ def walk(walker: Walker, speed: float, seconds: float) -> dict:
     }
 
 
-def report(policy_path: Path, speeds: list[float] | None = None, seconds: float = 20.0) -> dict:
+def report(policy_path: Path, speeds: list[float] | None = None, seconds: float = 20.0, model: str | None = None) -> dict:
     policy = Policy(policy_path)
-    robot = policy.robot()
+    robot = policy.robot(model)
     walker = Walker(robot, policy)
     walks = [walk(walker, v, seconds) for v in (speeds or [robot.walk_speed])]
     return {"robot": robot.name, "kg": round(robot.mass, 2), "updates": policy.doc["updates"], "training_steps": policy.doc["steps"], "walks": walks}
