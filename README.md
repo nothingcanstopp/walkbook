@@ -314,15 +314,56 @@ have not tried a jump.
 Comparing hands and feet around the robot's own base, not in the room, is from BeyondMimic. I read
 it in [m1mic-mlx](https://github.com/VittorioPastore/m1mic-mlx).
 
+## On another machine
+
+`walkbook cloud` does the training on a rented machine and brings the run back:
+
+```
+export RUNPOD_API_KEY=your-own-key
+walkbook cloud robots/imago/imago.xml
+```
+
+It rents CPU cores from [RunPod](https://www.runpod.io) on your account, installs walkbook there,
+sends the robot, prints the run as `train` does, fetches the policy and gives the machine back. It
+says the price by the hour when it rents and about what the run came to at the end. Ctrl-c gives
+the machine back too, and then nothing is fetched. `walkbook cloud --list` shows the machines
+it rented that are still there and `walkbook cloud --stop ID` removes one. `--clip` with a recording does what `mimic`
+does. The physics is on the CPU there as well, so what you rent is cores, not a GPU.
+
+A machine of your own works the same way. With walkbook installed on it, run this there:
+
+```
+python -m walkbook.job
+```
+
+It prints a token and waits on port 8000 for one job. Then, from the Mac:
+
+```
+walkbook cloud robots/imago/imago.xml --at http://that-machine:8000 --token its-token
+```
+
+That is plain http, so keep it to your own network.
+
+What I measured on 22 December 2026, with the cheapest 32 cores at $0.96 an hour: the machine was
+up a minute after I asked. 300 updates of Imago took 24 minutes at 21 k steps a second and came to
+about 41 cents. On the M4 Pro the same 300 take under 9 minutes. The physics was a little quicker
+on the 32 cores than on the Mac. The learning, which is torch on the CPU, was four times slower.
+The chip is whatever RunPod has free. The 32 cores were an EPYC 9655P each time. When I asked for
+16 I was given an older EPYC 7713, and that did 9 k. I did not run the full 1500 there.
+
+So it was not faster than my MacBook. Rent one to keep the laptop free, or because you have no Mac.
+
 ## Measured times
 
 | chip | cores | memory | robot | robots x threads | updates | steps | steps per second | wall time |
 |---|---|---|---|---|---|---|---|---|
 | Apple M4 Pro | 10+4 | 48 GB | imago | 4096 x 10 | 1500 | 147 M | 59.0 k | 42.1 min |
 | Apple M4 Pro | 10+4 | 48 GB | g1 | 4096 x 10 | 1500 | 147 M | 40.5 k | 62.0 min |
+| AMD EPYC 9655P 96-Core Processor | 32 | 60 GB | imago | 4096 x 32 | 300 | 29 M | 21.2 k | 24.3 min |
 
-That is the only machine I have run it on. I do not know how long it takes on an M1, an Air or
-anything else. After a run, this prints your row:
+The first two are my Mac. The third is the 32 rented cores from the section above, stopped at 300
+updates. I do not know how long it takes on an M1, an Air or anything else. After a run, this
+prints your row:
 
 ```
 walkbook times runs/imago
