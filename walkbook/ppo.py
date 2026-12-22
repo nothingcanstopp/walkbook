@@ -6,7 +6,6 @@ of every update; the two networks are small enough that the rest is quick too.
 
 from __future__ import annotations
 
-import copy
 import json
 import os
 import platform
@@ -147,36 +146,35 @@ def update(agent: Agent, b: dict) -> dict:
     return stats
 
 
-def settle(agent: Agent, world) -> None:
-    """How many threads torch should use here, found by trying. One a core is right on a Mac. On a big
-    Linux machine it was eight times too slow when I rented one: the matrix products of a network
-    this small then spend their time waiting for each other."""
-    most = min(torch.get_num_threads(), machine.fast_cores())
-    torch.set_num_threads(most)
-    if platform.system() == "Darwin" or most <= 4:
-        return
-    g = torch.Generator().manual_seed(0)
-    rows = HORIZON * world.n // BATCHES
-    obs, priv = torch.randn(rows, world.n_obs, generator=g), torch.randn(rows, world.n_priv, generator=g)
-    actor, critic = copy.deepcopy(agent.actor), copy.deepcopy(agent.critic)
+class Threads:
+    """Finds how many threads torch should use here by trying each choice on the first updates. One a
+    core is right on a Mac and nothing is tried there. On the 32 rented cores I tried, one a core
+    made the learning half of an update several times slower than it had to be, and uneven."""
 
-    def once() -> float:
-        t = time.perf_counter()
-        with torch.no_grad():  # what gathering does at every step
-            for _ in range(4):
-                actor(obs[:world.n]), critic(priv[:world.n])
-        (actor(obs).square().mean() + critic(priv).square().mean()).backward()  # what learning does
-        return time.perf_counter() - t
+    def __init__(self, rounds: int = 3):
+        most = min(torch.get_num_threads(), machine.fast_cores())
+        torch.set_num_threads(most)
+        self.choices = [] if platform.system() == "Darwin" else [n for n in (most, most // 2, most // 4, most // 8) if n >= 4]
+        self.took = {n: [] for n in self.choices}
+        self.left = rounds * len(self.choices) if len(self.choices) > 1 else 0
+        self.now = most
 
-    took, n = {}, most
-    while n >= 2:
-        torch.set_num_threads(n)
-        once()
-        took[n] = min(once() for _ in range(3))
-        n //= 2
-    best = min(n for n in took if took[n] <= 1.1 * min(took.values()))
-    torch.set_num_threads(best)
-    print(f"torch on {best} threads (" + ", ".join(f"{n}: {t:.2f} s" for n, t in took.items()) + " a pass)\n", flush=True)
+    def before(self, done: int) -> None:
+        # the first update of a run warms things up and is not counted
+        if self.left and done:
+            self.now = self.choices[self.left % len(self.choices)]
+            torch.set_num_threads(self.now)
+
+    def after(self, done: int, seconds: float) -> None:
+        if not (self.left and done):
+            return
+        self.took[self.now].append(seconds)
+        self.left -= 1
+        if not self.left:
+            mid = {n: sorted(t)[len(t) // 2] for n, t in self.took.items()}
+            self.now = min(mid, key=mid.get)
+            torch.set_num_threads(self.now)
+            print(f"torch stays on {self.now} threads (its part of an update took " + ", ".join(f"{t:.1f} s on {n}" for n, t in mid.items()) + ")", flush=True)
 
 
 def policy(agent: Agent, world, out: Path, steps: int) -> dict:
@@ -207,7 +205,7 @@ def train(world, out: Path, updates: int = 1500, seed: int = 0, resume: bool = F
     out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(seed)
     agent = Agent(world.n_obs, world.n_priv, world.na, getattr(world, "noise", NOISE))
-    settle(agent, world)
+    threads = Threads()
     if resume:
         agent.load(ckpt)
     elif (out / "log.jsonl").exists():
@@ -223,14 +221,18 @@ def train(world, out: Path, updates: int = 1500, seed: int = 0, resume: bool = F
     if resume and (out / "log.jsonl").stat().st_size:
         spent = json.loads((out / "log.jsonl").read_text().splitlines()[-1])["minutes"]
     print(f"{robots} robots on {world.threads} threads, {updates - agent.iter} updates of {HORIZON * robots:,} steps\n")
+    done = 0  # updates in this sitting
     try:
         while agent.iter < updates:
             t = time.time()
             world.physics = 0.0
+            threads.before(done)
             batch, logs = collect(agent, world)
             gathered = time.time() - t
             logs.update(update(agent, batch))
+            threads.after(done, time.time() - t - world.physics)
             agent.iter += 1
+            done += 1
             # where the time of this update went: stepping the robots, the rest of gathering, learning
             logs.update(iter=agent.iter, steps=agent.iter * HORIZON * robots, std=float(agent.log_std.detach().exp().mean()), lr=agent.lr,
                         fps=HORIZON * robots / (time.time() - t), minutes=spent + (time.time() - t0) / 60,
