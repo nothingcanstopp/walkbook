@@ -57,6 +57,7 @@ class Robot:
     stride_hz: float = 0.0
     clearance: float = 0.0  # m a swinging foot is asked to lift
     feet_apart: float = 0.0  # m between the two feet of a biped, sideways
+    swing: list[dict[str, float]] = field(default_factory=list)  # per foot, how far each leg joint turns to lift the sole
     reward: dict[str, float] = field(default_factory=dict)  # weights changed in the .toml
     notes: list[str] = field(default_factory=list)
 
@@ -173,7 +174,7 @@ def _knee(m, d, foot: int, sole: np.ndarray, leg: list[str]) -> tuple[str, float
     return (j, way) if min(q - lo, hi - q) < 0.08 * (hi - lo) else None
 
 
-def _crouch(m: mujoco.MjModel, d: mujoco.MjData, root: int, foot: int, sole: np.ndarray, leg: list[str], knee: tuple, drop: float) -> None:
+def _crouch(m: mujoco.MjModel, d: mujoco.MjData, root: int, foot: int, sole: np.ndarray, leg: list[str], knee: tuple | None, drop: float) -> None:
     """Bend one leg until its sole is `drop` nearer the base, without turning the foot."""
     jacp, jacr = np.zeros((3, m.nv)), np.zeros((3, m.nv))
     mujoco.mj_forward(m, d)
@@ -184,8 +185,8 @@ def _crouch(m: mujoco.MjModel, d: mujoco.MjData, root: int, foot: int, sole: np.
     ids = [m.joint(j).id for j in leg]
     dofs = [int(m.jnt_dofadr[j]) for j in ids]
     adr = [int(m.jnt_qposadr[j]) for j in ids]
-    # a straight leg has no direction to fold in until the knee is off its stop
-    d.qpos[int(m.joint(knee[0]).qposadr[0])] += 0.15 * knee[1]
+    if knee:  # a straight leg has no direction to fold in until the knee is off its stop
+        d.qpos[int(m.joint(knee[0]).qposadr[0])] += 0.15 * knee[1]
     for _ in range(100):
         mujoco.mj_forward(m, d)
         at = d.xpos[foot] + d.xmat[foot].reshape(3, 3) @ sole
@@ -312,8 +313,6 @@ def load(path: str | Path, config: str | Path | None = None) -> Robot:
             if v is not None:
                 table[j] = float(v)
     own = sorted(j for j in driven if j in kp and _per_joint(cfg, "kp", j) is None)
-    if own:
-        notes.append(f"{len(own)} joints keep the servo gains written in the model")
     no_peak = [j for j in driven if j not in peak]
     if no_peak and not added:
         notes.append(f"no torque limit on {', '.join(no_peak[:6])}{' ...' if len(no_peak) > 6 else ''}: the motor report can only give N m there")
@@ -364,6 +363,23 @@ def load(path: str | Path, config: str | Path | None = None) -> Robot:
             raise CannotTrain(f"the .toml names {j}, which is not a driven joint")
     drive = [j for j in driven if (j in in_legs or j in more) and j not in less]
     hold = [j for j in driven if j not in drive]
+
+    # a servo that hits its torque limit a few degrees off target turns the policy's first tries into
+    # bang-bang, so the joints it drives get softer gains; the held ones stay as stiff as the model has them
+    stiff = [j for j in drive if j in own and j in peak and kp[j] > 2 * peak[j]]
+    if stiff:
+        worst = max(stiff, key=lambda j: kp[j] / peak[j])
+        notes.append(
+            f"the servo gains in the model are stiff ({worst}: kp {kp[worst]:g} against {peak[worst]:g} N m of torque): "
+            f"on the {len(stiff)} joints the policy drives, training uses kp = peak torque. Write kp in the .toml to keep yours")
+        for a in spec.actuators:
+            if a.target in stiff:
+                a.set_to_position(kp=peak[a.target], kv=peak[a.target] / 30.0)
+        model = spec.compile()
+        data = mujoco.MjData(model)
+    kept = [j for j in own if j not in stiff]
+    if kept:
+        notes.append(f"{len(kept)} joints keep the servo gains written in the model")
 
     # a robot drawn with straight legs gets its knees bent a little
     _pose(model, data, stance, quat, qa)
@@ -421,12 +437,20 @@ def load(path: str | Path, config: str | Path | None = None) -> Robot:
     stride_hz = float(task.get("stride_hz", 1.25 * math.sqrt(0.82 / height)))
     clearance = float(task.get("clearance", 0.085 * height))
 
+    # the pose of each leg with its sole lifted by the clearance: the stride clock folds the leg towards it
+    swing = []
+    for b, leg in zip(fid, legs):
+        _pose(model, data, stance, quat, qa)
+        mujoco.mj_forward(model, data)
+        _crouch(model, data, rb, b, _sole(model, data, b, floor_id), leg, None, clearance)
+        swing.append({j: float(data.qpos[model.joint(j).qposadr[0]]) - stance[j] for j in leg if j in drive})
+
     model = _sensors(spec, model, feet, driven, floor_name)
     return Robot(
         path=path, model=model, spec=spec, root=root, feet=feet, group=group, legs=legs, drive=drive, hold=hold, stance=stance,
         kp={j: _gain(model, j)[0] for j in driven}, kd={j: _gain(model, j)[1] for j in driven}, peak=peak, scale=scale, speed=speed,
         rated=rated, height=height, mass=float(model.body_subtreemass[rb]), quat=quat, sideways=sideways, walk_speed=walk_speed,
-        stride_hz=stride_hz, clearance=clearance, feet_apart=apart, reward=dict(cfg.get("reward", {})), notes=notes,
+        stride_hz=stride_hz, clearance=clearance, feet_apart=apart, swing=swing, reward=dict(cfg.get("reward", {})), notes=notes,
     )
 
 
