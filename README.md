@@ -309,8 +309,9 @@ walkbook train mujoco_menagerie/unitree_g1/g1.xml
 
 It is how I check walkbook on a robot I did not build. In its first seven minutes here the falls
 go from 90 % a second to 0.6 % and the speed error from 94 % to 21 %. At that point `walkbook play`
-shows it on its feet for 20 seconds and walking, but in a curve. I have not finished a full run on
-it yet, so it has no policy in the repo and no row in the table.
+shows it on its feet for 20 seconds and walking, but in a curve. After 15 minutes, 350 updates, it
+walks 9.5 m in 20 seconds without a fall and has turned 19 degrees. I have not finished a full run
+on it yet, so it has no policy in the repo and no row in the table.
 
 I also ran `walkbook look` on other robots from Menagerie, to see what the reader makes of them.
 That is reading, not training:
