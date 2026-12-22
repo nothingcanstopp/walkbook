@@ -83,10 +83,11 @@ class Robot:
         rows.append(f"{'joint':28s} {'stance':>7s} {'kp':>7s} {'kd':>6s} {'peak N m':>9s} {'reach':>6s}")
         for j in self.drive:
             peak = f"{self.peak[j]:9.1f}" if j in self.peak else "        ?"
-            rows.append(f"{j:28s} {self.stance[j]:7.2f} {self.kp[j]:7.1f} {self.kd[j]:6.2f} {peak} {self.scale[j]:6.2f}")
+            rows.append(f"{j:28s} {round(self.stance[j], 2) + 0.0:7.2f} {self.kp[j]:7.1f} {self.kd[j]:6.2f} {peak} {self.scale[j]:6.2f}")
         if self.notes:
             rows.append("")
-            rows += [f"note    {n}" for n in self.notes]
+            for n in self.notes:
+                row("note", n)
         return "\n".join(rows)
 
 
