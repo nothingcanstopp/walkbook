@@ -20,7 +20,7 @@ import mujoco
 import numpy as np
 from mujoco import rollout
 
-from .env import Layout, rotate, unrotate
+from .env import Layout, unrotate
 from .robot import DECIMATION, STEP, CannotTrain, Robot
 
 # reward weights, per second

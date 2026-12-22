@@ -15,7 +15,7 @@ import mujoco
 import numpy as np
 
 from . import robot as R
-from .env import STEP, TOUCH, Layout, observe, rotate, unrotate, yaw_of
+from .env import STEP, TOUCH, Layout, observe, unrotate, yaw_of
 from .robot import DECIMATION, Robot
 
 
