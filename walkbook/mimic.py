@@ -27,6 +27,7 @@ from .robot import DECIMATION, STEP, CannotTrain, Robot
 W = dict(pose=1.0, spin=0.3, root=0.8, facing=0.8, ends=1.0, torque=-0.2, rate=-0.03, limit=-5.0)
 LOST = -1.0  # once, when it is too far from the clip to go on
 LOOK = 2  # frames ahead the policy is shown
+DOWN = np.array([0.0, 0.0, -1.0])
 
 
 def _slerp(a: np.ndarray, b: np.ndarray, t: np.ndarray) -> np.ndarray:
@@ -51,6 +52,36 @@ def _between(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     n = np.linalg.norm(v, axis=-1)
     angle = 2 * np.arctan2(n, w)
     return v * (angle / np.maximum(n, 1e-9))[..., None]
+
+
+def _yaw(q: np.ndarray) -> np.ndarray:
+    """Which way a quaternion (w x y z) faces, seen from above."""
+    return np.arctan2(2 * (q[..., 0] * q[..., 3] + q[..., 1] * q[..., 2]), 1 - 2 * (q[..., 2] ** 2 + q[..., 3] ** 2))
+
+
+def _level(points: np.ndarray, base: np.ndarray, quat: np.ndarray) -> np.ndarray:
+    """Points as seen from over the base, turned so the base faces +x. Heights stay heights above the floor."""
+    d = points - base[..., None, :] * np.array([1.0, 1.0, 0.0])
+    yaw = _yaw(quat)[..., None]
+    c, s = np.cos(yaw), np.sin(yaw)
+    return np.stack([c * d[..., 0] + s * d[..., 1], c * d[..., 1] - s * d[..., 0], d[..., 2]], -1)
+
+
+def apart(lay: Layout, clip, state: np.ndarray, f, at: np.ndarray):
+    """How far a robot is from frame f of the clip: the base's offset, its turn, its tilt, and where its
+    hands, head and feet are against where the clip has them. The last is taken around the robot's own
+    base, so a robot that has drifted a step to the side but moves right is not punished twice."""
+    pos, quat = state[..., lay.pos:lay.pos + 3], state[..., lay.pos + 3:lay.pos + 7]
+    off = pos - clip.pos[f]
+    turn = np.linalg.norm(_between(quat, clip.quat[f]), axis=-1)
+    tilt = np.arccos(np.clip((unrotate(quat, np.broadcast_to(DOWN, off.shape)) * clip.down[f]).sum(-1), -1.0, 1.0))
+    return off, turn, tilt, _level(at, pos, quat) - clip.rel[f]
+
+
+def gone(off, turn, tilt, ends) -> np.ndarray:
+    """Too far from the clip to go on: fallen over, sunk, or somewhere else altogether."""
+    return ((np.abs(off[..., 2]) > 0.25) | (tilt > 0.8) | (np.abs(ends[..., 2]) > 0.3).any(-1)
+            | (np.linalg.norm(off[..., :2], axis=-1) > 1.0) | (turn > 1.5))
 
 
 class Clip:
@@ -110,6 +141,8 @@ class Clip:
         self.pos[:, 2] -= low
         self.at[:, :, 2] -= low
         self.lifted = float(low)
+        self.rel = _level(self.at, self.pos, self.quat)
+        self.down = unrotate(self.quat, np.broadcast_to(DOWN, self.pos.shape))
 
     def state(self, lay: Layout, s0: np.ndarray, frames: np.ndarray) -> np.ndarray:
         """MuJoCo states with the robot on the clip at these frames."""
@@ -162,6 +195,7 @@ def n_obs(na: int) -> int:
 
 class Mimic:
     kind = "mimic"
+    noise = 0.3  # the first actions scatter less than a walker's: every joint of the body is in play
 
     def __init__(self, robot: Robot, clip: Clip, n: int, threads: int, seed: int = 0, variants: int = 64, randomize: bool = True):
         self.robot, self.clip, self.n, self.rng = robot, clip, n, np.random.default_rng(seed)
@@ -242,17 +276,15 @@ class Mimic:
         self.frame = nxt
         f = self.frame
 
-        quat = self.state[:, lay.pos + 3:lay.pos + 7]
         q, qd = self.state[:, lay.q], self.state[:, lay.qd]
-        off = self.state[:, lay.pos:lay.pos + 3] - clip.pos[f]
-        turn = np.linalg.norm(_between(quat, clip.quat[f]), axis=1)
-        self.off = ends = self.sensors[:, -1][:, self.at[:, None] + np.arange(3)] - clip.at[f]
+        off, turn, tilt, ends = apart(lay, clip, self.state, f, self.sensors[:, -1][:, self.at[:, None] + np.arange(3)])
+        self.off = ends
         tau = self.sensors[:, :, lay.frc]
 
         term = dict(
             pose=np.exp(-((q - clip.q[f]) ** 2).mean(1) / 0.2 ** 2),
             spin=np.exp(-((qd - clip.qd[f]) ** 2).mean(1) / 2.0 ** 2),
-            root=np.exp(-(off ** 2).sum(1) / 0.2 ** 2),
+            root=np.exp(-(off ** 2).sum(1) / 0.3 ** 2),
             facing=np.exp(-turn ** 2 / 0.4 ** 2),
             ends=np.exp(-(ends ** 2).sum(2).mean(1) / 0.15 ** 2),
             torque=((tau / lay.peak) ** 2).mean(1).sum(1),
@@ -262,7 +294,7 @@ class Mimic:
         reward = sum(self.w[k] * v for k, v in term.items()) * STEP
 
         bad = ~np.isfinite(self.state).all(1)
-        lost = bad | (np.abs(off[:, 2]) > 0.25) | (np.linalg.norm(off[:, :2], axis=1) > 0.5) | (turn > 0.9) | (np.abs(ends[:, :, 2]) > 0.3).any(1)
+        lost = bad | gone(off, turn, tilt, ends)
         timeout = (f >= clip.n - 1) & ~lost
         reward = np.where(lost, LOST, np.nan_to_num(reward))
         done = lost | timeout
