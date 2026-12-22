@@ -306,8 +306,10 @@ without losing them, 4.3 degrees off in the joints and 5 cm at the hands and fee
 updates took 79 minutes at 32 k steps a second. At the end it is 2.4 degrees and 2.5 cm off, and
 the base stays within 9 cm of where the recording has it.
 
-I have only tried this one walking clip. A dance or a jump is harder, and I do not know how long
-those take.
+A dance is harder. I gave 30 seconds of one (`dance1_subject1.csv --start 10 --end 40`) the same
+1500 updates, 82 minutes. After 600 of them the robot lost the recording five times in the 30
+seconds. At the end it lost it once, in the first second, and was 4.5 degrees and 5.5 cm off. I
+have not tried a jump.
 
 Comparing hands and feet around the robot's own base, not in the room, is from BeyondMimic. I read
 it in [m1mic-mlx](https://github.com/VittorioPastore/m1mic-mlx).
