@@ -4,4 +4,4 @@ __pycache__/
 *.egg-info/
 .DS_Store
 robots/*/*.html
-mujoco_menagerie/
+mujoco_menagerie
