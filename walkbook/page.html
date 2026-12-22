@@ -185,7 +185,8 @@ function makeWalk(mj, model, net, clip) {
     const here = at(clip.quat, f, 4), g = unrot(quat, [0, 0, -1]);
     const off = [0, 1, 2].map((k) => clip.pos[3 * f + k] + (shift[k] || 0) - q[s.pos + k]);
     const turn = between(quat, here);
-    if (!fell && (Math.abs(off[2]) > 0.25 || Math.hypot(off[0], off[1]) > 0.5 || Math.hypot(turn[0], turn[1], turn[2]) > 0.9)) { fell = ticks || 1; falls += 1; }
+    const down = unrot(here, [0, 0, -1]), tilt = Math.acos(clamp(g[0] * down[0] + g[1] * down[1] + g[2] * down[2], -1, 1));
+    if (!fell && (Math.abs(off[2]) > 0.25 || tilt > 0.8 || Math.hypot(off[0], off[1]) > 1.0 || Math.hypot(turn[0], turn[1], turn[2]) > 1.5)) { fell = ticks || 1; falls += 1; }
     let k = 0;
     obs[k++] = v[s.vel + 3]; obs[k++] = v[s.vel + 4]; obs[k++] = v[s.vel + 5];
     obs[k++] = g[0]; obs[k++] = g[1]; obs[k++] = g[2];
