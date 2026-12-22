@@ -171,6 +171,8 @@ def train(world, out: Path, updates: int = 1500, seed: int = 0, resume: bool = F
     if resume and not ckpt.is_file():
         raise CannotTrain(f"there is no run in {out} to carry on from. Leave --resume out to start one")
     out.mkdir(parents=True, exist_ok=True)
+    # in a container torch counts the cores of the machine underneath, not the ones it was given
+    torch.set_num_threads(min(torch.get_num_threads(), machine.fast_cores()))
     torch.manual_seed(seed)
     agent = Agent(world.n_obs, world.n_priv, world.na, getattr(world, "noise", NOISE))
     if resume:
