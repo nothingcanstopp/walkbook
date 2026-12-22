@@ -387,7 +387,8 @@ def load(path: str | Path, config: str | Path | None = None, whole: bool = False
             f"on {len(stiff)} of the joints the policy drives, training uses kp = peak torque. Write kp in the .toml to keep yours")
         for a in spec.actuators:
             if a.target in stiff:
-                a.set_to_position(kp=peak[a.target], kv=peak[a.target] / 30.0)
+                kp[a.target], kd[a.target] = peak[a.target], peak[a.target] / 30.0
+                a.set_to_position(kp=kp[a.target], kv=kd[a.target])
         model = spec.compile()
         data = mujoco.MjData(model)
     kept = [j for j in own if j not in stiff]
