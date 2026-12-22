@@ -48,7 +48,7 @@ class Policy:
         if robot.drive != doc["drive"]:
             raise R.CannotTrain(f"{self.path} drives {len(doc['drive'])} joints that are not the ones {robot.path.name} has now")
         robot.stance, robot.scale = doc["stance"], doc["scale"]
-        robot.height, robot.walk_speed, robot.stride_hz = doc["height"], doc["walk_speed"], doc["stride_hz"]
+        robot.height, robot.walk_speed, robot.stride_hz, robot.swing = doc["height"], doc["walk_speed"], doc["stride_hz"], doc["swing"]
         R.regain(robot, doc["kp"], doc["kd"])
         return robot
 
@@ -88,7 +88,7 @@ class Walker:
         lay, d = self.lay, self.d
         s = self.read()
         a = self.policy(observe(lay, s, self.cmd, self.phase, self.last))
-        d.ctrl[lay.act] = np.clip(lay.stance + lay.scale * a, lay.lo, lay.hi)
+        d.ctrl[lay.act] = lay.target(a, self.phase, self.cmd.any())
         tau, qd = np.zeros((DECIMATION, len(a))), np.zeros((DECIMATION, len(a)))
         for i in range(DECIMATION):
             mujoco.mj_step(self.m, d)

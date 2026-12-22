@@ -157,7 +157,7 @@ def policy(agent: Agent, robot: Robot, out: Path, steps: int) -> dict:
         "config": os.path.relpath(side, out) if side.is_file() else None,
         "drive": robot.drive, "hold": robot.hold, "feet": robot.feet, "group": robot.group,
         "stance": robot.stance, "scale": robot.scale, "kp": robot.kp, "kd": robot.kd, "peak": robot.peak,
-        "height": robot.height, "quat": list(robot.quat), "walk_speed": robot.walk_speed, "stride_hz": robot.stride_hz,
+        "height": robot.height, "quat": list(robot.quat), "walk_speed": robot.walk_speed, "stride_hz": robot.stride_hz, "swing": robot.swing,
         "updates": agent.iter, "steps": steps,
         "mean": r3(agent.norm.mean), "std": r3(np.sqrt(agent.norm.var + 1e-8)), "layers": layers,
     }
