@@ -169,10 +169,9 @@ def follow(robot: Robot, policy: Policy, clip) -> dict:
             count += 1
         last = a
         g = f + 1
-        off = d.qpos[lay.pos - 1:lay.pos + 2] - clip.pos[g]
-        turn = float(np.linalg.norm(mimic._between(d.qpos[lay.pos + 2:lay.pos + 6], clip.quat[g])))
-        err = d.xpos[clip.ends] - clip.at[g]
-        if not np.isfinite(d.qpos).all() or abs(off[2]) > 0.25 or np.linalg.norm(off[:2]) > 0.5 or turn > 0.9 or (np.abs(err[:, 2]) > 0.3).any():
+        mujoco.mj_getState(m, d, state, mujoco.mjtState.mjSTATE_FULLPHYSICS)
+        off, turn, tilt, err = mimic.apart(lay, clip, state, g, d.xpos[clip.ends])
+        if not np.isfinite(d.qpos).all() or mimic.gone(off, turn, tilt, err):
             lost.append(round(g * STEP, 2))
             onto(g)
             last = np.zeros(na)
