@@ -24,7 +24,7 @@ def _run(args, robot, world) -> int:
     if args.watch:
         from .watch import Watch
 
-        watch = Watch(world, args.updates, port=args.port)
+        watch = Watch(world, args.updates, port=args.port, log=out / "log.jsonl" if args.resume else None)
         print(f"watch it at {watch.url}\n")
     path = ppo.train(world, out, args.updates, args.seed, args.resume, watch)
     if watch and watch.agent:

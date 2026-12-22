@@ -13,6 +13,7 @@ import struct
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import numpy as np
@@ -42,12 +43,15 @@ def weights(agent) -> bytes:
 
 
 class Watch:
-    def __init__(self, world, updates: int, robots: int = 5, port: int = 8420):
+    def __init__(self, world, updates: int, robots: int = 5, port: int = 8420, log: Path | None = None):
         self.page = export.live(world, robots).encode()
         self.updates = updates
         self.shown = {"iter", "minutes", "fps", "fell", "reward", "vx_err", "step", "joint_err", "end_err"}
         self.lock = threading.Lock()
         self.rows: list[dict] = []
+        if log and log.is_file():
+            # a run that carries on shows the curve it already has
+            self.rows = [{k: v for k, v in json.loads(line).items() if k in self.shown} for line in log.read_text().splitlines() if line.strip()]
         self.net, self.at = b"", -1
         self.over = self.told = False
         self.agent = None
