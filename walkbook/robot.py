@@ -428,8 +428,12 @@ def load(path: str | Path, config: str | Path | None = None, whole: bool = False
         jid = model.joint(j).id
         span = float(model.jnt_range[jid, 1] - model.jnt_range[jid, 0]) if model.jnt_limited[jid] else 2.0
         pitch = model.jnt_type[jid] == SLIDE or abs((data.xaxis[jid] @ rot)[1]) > 0.7
-        # following a recording only takes corrections, so the whole-body policy gets half the reach
-        scale[j] = float(_per_joint(cfg, "scale", j) or np.clip(0.25 * span, 0.2, 0.6 if pitch else 0.3) * (0.5 if whole else 1.0))
+        reach = np.clip(0.25 * span, 0.2, 0.6 if pitch else 0.3)
+        if whole and j in peak:
+            # following a recording, the servo's target is the recording, so the policy's reach is what
+            # holds the body up: one unit is half the motor's torque, inside half the joint's travel
+            reach = min(0.5 * peak[j] / kp[j], 0.5 * span)
+        scale[j] = float(_per_joint(cfg, "scale", j) or reach)
         if j not in in_legs or (not pitch and not any(j == leg[-1] for leg in legs)):
             sideways.append(j)
     speed = {j: float(v) for j in driven if (v := _per_joint(cfg, "speed", j)) is not None}
