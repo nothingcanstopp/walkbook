@@ -104,13 +104,13 @@ def follow(far: Far, body: bytes, argv: list[str], out: Path, robot: Path, confi
     from urllib.parse import quote
 
     far.ask("PUT", "/job?argv=" + quote(json.dumps(argv)), body, timeout=600)
-    seen, state, quiet = 0, "running", 0
+    log, shown, state, quiet = b"", 0, "running", 0
     while state == "running":
         time.sleep(5)
         # the state is read first: whatever the log holds after the run has ended is all of it
         info = far.state()
         try:
-            text = far.ask("GET", f"/log?from={seen}")[0]
+            text = far.ask("GET", f"/log?from={len(log)}")[0]
         except (urllib.error.URLError, OSError):
             info = None
         if info is None:
@@ -119,10 +119,21 @@ def follow(far: Far, body: bytes, argv: list[str], out: Path, robot: Path, confi
                 raise CannotTrain("the other machine stopped answering") from None
             continue
         quiet = 0
-        seen += len(text)
-        print(text.decode(errors="replace"), end="", flush=True)
+        log += text
         state = info["state"]
+        # whole lines only. Not the robot's table, which was printed here already, and not the far
+        # end's last lines, which name its own folders
+        if not shown:
+            at = log.find(b" robots on ")
+            if at < 0:
+                continue
+            shown = log.rfind(b"\n", 0, at) + 1
+        end = log.find(b"\n\nsaved ")
+        upto = max(shown, end + 1 if end >= 0 else log.rfind(b"\n") + 1)
+        print(log[shown:upto].decode(errors="replace"), end="", flush=True)
+        shown = upto
     if state != "done":
+        print(log[shown:].decode(errors="replace"), flush=True)
         raise CannotTrain("the run failed on the other machine, its log is above")
 
     out.mkdir(parents=True, exist_ok=True)
@@ -137,6 +148,13 @@ def follow(far: Far, body: bytes, argv: list[str], out: Path, robot: Path, confi
         doc["clip"]["file"] = os.path.relpath(Path(clip).resolve(), out)
     (out / "policy.json").write_text(json.dumps(doc))
     return out / "policy.json"
+
+
+def bye(far: Far) -> None:
+    try:
+        far.ask("POST", "/bye")
+    except (urllib.error.URLError, OSError):
+        pass
 
 
 def runpod(method: str, path: str, body: dict | None = None):
@@ -234,7 +252,7 @@ def listed() -> list[dict]:
 
 
 def run(robot: Path, argv: list[str], out: Path, config: Path | None = None, clip: Path | None = None, at: str | None = None,
-        token: str | None = None, cores: int = 32, hours: float = 2.0, flavor: str | None = None) -> Path:
+        token: str | None = None, cores: int = 32, hours: float = 4.0, flavor: str | None = None) -> Path:
     body, main = pack(robot, config, clip)
     argv = [argv[0], main, *(["clip.csv"] if clip else []), *argv[1:]]
     print(f"{Path(robot).name} packed, {len(body) / 1e6:.1f} MB", flush=True)
@@ -244,9 +262,10 @@ def run(robot: Path, argv: list[str], out: Path, config: Path | None = None, cli
         if not info:
             raise CannotTrain(f"nothing answers at {at} with this token")
         print(f"{info['threads']} threads on {info['chip']}\n", flush=True)
-        path = follow(far, body, argv, out, robot, config, clip)
-        far.ask("POST", "/bye")
-        return path
+        try:
+            return follow(far, body, argv, out, robot, config, clip)
+        finally:
+            bye(far)  # also when the run failed or was stopped here: that machine has done its one job
 
     pod, token = rent(Path(robot).stem, cores, hours, flavor)
     began = time.time()
@@ -262,12 +281,7 @@ def run(robot: Path, argv: list[str], out: Path, config: Path | None = None, cli
                                   + ". The last it said:\n  " + "\n  ".join(last or ["nothing"]))
             time.sleep(10)
         print(f"up after {(time.time() - began) / 60:.0f} min: {info['threads']} threads on {info['chip']}\n", flush=True)
-        path = follow(far, body, argv, out, robot, config, clip)
-        try:
-            far.ask("POST", "/bye")
-        except (urllib.error.URLError, OSError):
-            pass
-        return path
+        return follow(far, body, argv, out, robot, config, clip)
     finally:
         give_back(pod["id"])
         cost = pod.get("cost")
