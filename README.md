@@ -279,6 +279,33 @@ how much of it the walk uses.
 0.8 m/s the left hip pitch motor is the closest to its limit, at 66 %. `--json report.json` saves
 the numbers.
 
+## Copying a motion
+
+The second mode trains the robot to follow a recording instead of a speed command:
+
+```
+walkbook mimic mujoco_menagerie/unitree_g1/g1.xml walk1_subject1.csv --start 10 --end 40
+```
+
+The recording is a csv with one row per frame: base position, base quaternion (x y z w) and one
+angle for every driven joint, in the model's order. That is the format of the
+[LAFAN1 retargeting dataset](https://huggingface.co/datasets/lvhaidong/LAFAN1_Retargeting_Dataset)
+for the G1, at 30 frames a second. Download the clips yourself. They are CC BY-NC-ND, so they are
+not in this repo, and neither is any policy trained on them.
+
+Here the policy drives every joint, arms too. It sees the next frames of the recording and how far
+it is off, and answers with corrections on top of the recording's own joint angles. `play`,
+`export` and `--watch` work as they do for a walk. `play` reports how often the robot lost the
+recording and how far off it was.
+
+What I measured, on the 30 seconds of walking in the command above: with no policy at all the robot
+is off the recording in under a second. After 300 updates, 17 minutes, it follows all 30 seconds
+without losing them, 4.3 degrees off in the joints and 5 cm at the hands and feet. It runs at 30 k
+steps a second.
+
+I have only tried this one walking clip. A dance or a jump is harder, and I do not know how long
+those take.
+
 ## Measured times
 
 | chip | cores | memory | robot | robots x threads | updates | steps | steps per second | wall time |
