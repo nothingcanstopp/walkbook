@@ -26,7 +26,7 @@ TOUCH = 0.004  # m: a foot this close to the floor is on it
 
 # reward weights, per second (README has what each one is for)
 W = dict(
-    track_lin=1.2, track_ang=0.8, alive=0.3, step=0.5, lift=0.5,
+    track_lin=1.2, track_ang=0.8, lag=-2.0, alive=0.3, step=0.5, lift=0.5,
     lin_z=-1.0, ang_xy=-0.05, tilt=-2.0, height=-7.0, torque=-0.2, rate=-0.03, acc=-2.5e-7, vel=-5e-4,
     limit=-5.0, hips=-0.6, swing=-0.1, slip=-1.0, narrow=-1.0, still=-0.3,
 )
@@ -81,6 +81,19 @@ class Layout:
         self.quat0 = np.array(robot.quat)
         self.down0 = unrotate(self.quat0, np.array([0.0, 0.0, -1.0]))
         self.unit = np.array([robot.walk_speed, robot.walk_speed, 1.0])  # one unit of command
+        self.offset = np.pi * np.array(robot.group)
+        self.swing = np.array([[leg.get(j, 0.0) for j in robot.drive] for leg in robot.swing])
+
+    def share(self, phase):
+        """Where each foot is in its stride, 0 to 1: on the ground until STANCE_SHARE, in the air after."""
+        return (np.asarray(phase)[..., None] + self.offset) % (2 * np.pi) / (2 * np.pi)
+
+    def target(self, action, phase, moving):
+        """Joint targets for an action. While the robot is told to move, the clock folds each leg a
+        little during its turn in the air; the action is added on top of that."""
+        up = np.sin(np.pi * np.clip((self.share(phase) - STANCE_SHARE) / (1 - STANCE_SHARE), 0, 1)) ** 2
+        fold = (up * np.asarray(moving)[..., None]) @ self.swing
+        return np.clip(self.stance + fold + self.scale * action, self.lo, self.hi)
 
 
 def observe(lay: Layout, state, cmd, phase, last, rng=None):
@@ -112,7 +125,6 @@ class Walk:
             raise ValueError(f"[reward] has no term called {', '.join(sorted(unknown))}")
         self.height, self.v0, self.clear = robot.height, robot.walk_speed, robot.clearance
         self.clock = 2 * np.pi * robot.stride_hz * STEP
-        self.offset = np.pi * np.array(robot.group)
         mid, half = (lay.lo + lay.hi) / 2, (lay.hi - lay.lo) / 2
         self.soft = (np.nan_to_num(mid - 0.95 * half, nan=-np.inf), np.nan_to_num(mid + 0.95 * half, nan=np.inf))
         self.sideways = np.array([robot.drive.index(j) for j in robot.sideways], dtype=int)
@@ -217,7 +229,7 @@ class Walk:
         """Returns reward, done, timeout and a few numbers to log; the robots that are done have already been reset."""
         n, lay = self.n, self.lay
         a = np.clip(action, -1.0, 1.0)
-        self.ctrl[:, 0, lay.act] = np.clip(lay.stance + lay.scale * a, lay.lo, lay.hi)
+        self.ctrl[:, 0, lay.act] = lay.target(a, self.phase, self.cmd.any(1))
         self.pool.rollout(self.models, self.datas, self.state, self.ctrl, nstep=DECIMATION, state=self.states, sensordata=self.sensors)
         self.state = self.states[:, -1].copy()
         sd = self.sensors[:, -1]
@@ -238,8 +250,7 @@ class Walk:
         foot_xy = np.stack([sd[:, lay.foot_pos], sd[:, lay.foot_pos + 1]], 2)
 
         still = ~self.cmd.any(1)
-        share = (self.phase[:, None] + self.offset) % (2 * np.pi) / (2 * np.pi)
-        want_down = (share < STANCE_SHARE) | still[:, None]
+        want_down = (lay.share(self.phase) < STANCE_SHARE) | still[:, None]
         low = np.clip(1 - gap / self.clear, 0, None)
         off = ((self.cmd[:, :2] - vel[:, :2]) ** 2).sum(1)
         narrow = np.zeros(n)
@@ -251,6 +262,8 @@ class Walk:
         term = dict(
             track_lin=np.exp(-off / self.v0 ** 2),
             track_ang=np.exp(-((self.cmd[:, 2] - w[:, 2]) ** 2) / 0.25),
+            # the bell is nearly flat around a robot that just stands there; this one is a straight slope
+            lag=np.sqrt(off) / (2 * self.v0) * ~still,
             alive=np.ones(n),
             step=(down == want_down).mean(1) * 2,
             lift=(np.clip(gap / self.clear, 0, 1) * ~want_down).mean(1) * 2,
