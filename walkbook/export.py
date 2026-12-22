@@ -19,7 +19,7 @@ import mujoco
 import numpy as np
 
 from . import robot as R
-from .env import Layout
+from .env import STANCE_SHARE, Layout
 from .play import Policy
 from .robot import DECIMATION, DT, Robot
 
@@ -116,7 +116,8 @@ def page(run: Path, out: Path | None = None) -> Path:
     }
     data = {
         "name": robot.name, "xml": xml, "sim": sim, "shapes": drawn, "meshes": packed,
-        "stance": lay.stance.tolist(), "scale": lay.scale.tolist(), "quat": list(robot.quat), "height": robot.height,
+        "stance": lay.stance.tolist(), "scale": lay.scale.tolist(), "swing": lay.swing.tolist(), "offset": lay.offset.tolist(), "on_ground": STANCE_SHARE,
+        "quat": list(robot.quat), "height": robot.height,
         "speed": robot.walk_speed, "stride_hz": robot.stride_hz, "dt": DT, "every": DECIMATION, "kg": round(robot.mass, 1),
         "mean": pack.add(policy.mean.astype(np.float32)), "std": pack.add(policy.std.astype(np.float32)), "layers": layers,
         "steps": doc["steps"],

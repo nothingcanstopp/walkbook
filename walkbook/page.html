@@ -32,20 +32,19 @@
   input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6.5px; border-radius: 50%; background: var(--warm); border: 0; }
   input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--warm); border: 0; }
   #note { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--dim); pointer-events: none; }
-  #keys { position: fixed; left: 24px; bottom: 26px; color: var(--dim); font-size: 12px; pointer-events: none; }
+  #keys { margin-top: 10px; font-size: 12px; opacity: .75; }
   @media (max-width: 760px) { #keys { display: none; } dl { top: 64px; left: 24px; right: auto; } footer { width: calc(100% - 24px); justify-content: space-between; } label b { min-width: 0; } }
 </style>
 </head>
 <body>
 <canvas id="view"></canvas>
-<header><h1>__NAME__</h1><p id="about"></p></header>
+<header><h1>__NAME__</h1><p id="about"></p><p id="keys">arrow keys steer, space shoves, R stands it up again</p></header>
 <dl>
   <dt>speed</dt><dd id="v">0.00 m/s</dd>
   <dt>walked</dt><dd id="far">0.0 m</dd>
   <dt>falls</dt><dd id="falls">0</dd>
 </dl>
 <div id="note">loading the physics</div>
-<div id="keys">arrow keys steer, space shoves, R stands it up again</div>
 <footer>
   <button id="left" title="turn left">&#8630;</button>
   <label>ask <input id="ask" type="range" step="0.01"> <b id="asked"></b></label>
@@ -139,10 +138,18 @@ function makeWalk(mj, take) {
       }
       x = out;
     });
+    // while it is told to move the clock folds each leg during its turn in the air; the action goes on top
+    const moving = cmd[0] || cmd[1] || cmd[2];
+    const lifted = doc.offset.map((o) => {
+      const share = ((phase + o) % (2 * Math.PI)) / (2 * Math.PI);
+      return moving ? Math.sin(Math.PI * clamp((share - doc.on_ground) / (1 - doc.on_ground), 0, 1)) ** 2 : 0;
+    });
     const ctrl = view(data.ctrl);
     for (let i = 0; i < na; i++) {
       last[i] = clamp(x[i], -1, 1);
-      ctrl[s.act[i]] = clamp(doc.stance[i] + doc.scale[i] * last[i], s.lo[i] ?? -Infinity, s.hi[i] ?? Infinity);
+      let fold = 0;
+      for (let f = 0; f < lifted.length; f++) fold += lifted[f] * doc.swing[f][i];
+      ctrl[s.act[i]] = clamp(doc.stance[i] + fold + doc.scale[i] * last[i], s.lo[i] ?? -Infinity, s.hi[i] ?? Infinity);
     }
     phase = (phase + clock) % (2 * Math.PI);
     // how it is doing
@@ -235,7 +242,7 @@ function makeStage(walk, take) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  renderer.toneMappingExposure = 1.2;
   THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
   const scene = new THREE.Scene();
   const haze = new THREE.Color(0x131417);
@@ -245,7 +252,7 @@ function makeStage(walk, take) {
   const camera = new THREE.PerspectiveCamera(32, 1, tall / 50, tall * 40);
   camera.up.set(0, 0, 1);
 
-  scene.add(new THREE.HemisphereLight(0xdfe6f2, 0x2a2622, 0.9));
+  scene.add(new THREE.HemisphereLight(0xe6ebf5, 0x4a4640, 1.5));
   const key = new THREE.DirectionalLight(0xfff1dc, 2.6);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
@@ -254,7 +261,7 @@ function makeStage(walk, take) {
   key.shadow.bias = -0.0004;
   key.shadow.normalBias = tall * 0.004;
   scene.add(key, key.target);
-  const rim = new THREE.DirectionalLight(0x9db4d8, 1.4);
+  const rim = new THREE.DirectionalLight(0xa9bfe0, 2.2);
   scene.add(rim, rim.target);
 
   // a floor that never ends: the tile pattern is drawn once and the plane follows the robot a tile at a time
@@ -262,7 +269,7 @@ function makeStage(walk, take) {
   const pattern = document.createElement("canvas");
   pattern.width = pattern.height = 256;
   const p = pattern.getContext("2d");
-  p.fillStyle = "#26282c"; p.fillRect(0, 0, 256, 256);
+  p.fillStyle = "#2c2e33"; p.fillRect(0, 0, 256, 256);
   p.strokeStyle = "rgba(255,255,255,.085)"; p.lineWidth = 2; p.strokeRect(0, 0, 256, 256);
   const tex = new THREE.CanvasTexture(pattern);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
