@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>__NAME__ walking</title>
+<title>__NAME__</title>
 <style>
   :root { color-scheme: dark; --ink: #ece9e2; --dim: #8f959c; --line: rgba(236, 233, 226, .14); --glass: rgba(22, 23, 26, .72); --warm: #e0a04a; }
   * { box-sizing: border-box; }
@@ -33,6 +33,15 @@
   input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--warm); border: 0; }
   #note { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--dim); pointer-events: none; }
   #keys { margin-top: 10px; font-size: 12px; opacity: .75; }
+  #curves { position: fixed; right: 20px; top: 16px; width: min(300px, 44vw); display: none; gap: 14px; pointer-events: none;
+    padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  #curves figure { margin: 0; }
+  #curves figcaption { display: flex; justify-content: space-between; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+  #curves figcaption b { color: var(--ink); font-weight: 500; }
+  #curves canvas { position: static; width: 100%; height: 54px; cursor: default; }
+  body.live #curves { display: grid; }
+  body.live dl, body.live footer, body.live #keys { display: none; }
+  body.mimic #left, body.mimic #right, body.mimic footer label { display: none; }
   @media (max-width: 760px) { #keys { display: none; } dl { top: 64px; left: 24px; right: auto; } footer { width: calc(100% - 24px); justify-content: space-between; } label b { min-width: 0; } }
 </style>
 </head>
@@ -40,10 +49,11 @@
 <canvas id="view"></canvas>
 <header><h1>__NAME__</h1><p id="about"></p><p id="keys">arrow keys steer, space shoves, R stands it up again</p></header>
 <dl>
-  <dt>speed</dt><dd id="v">0.00 m/s</dd>
-  <dt>walked</dt><dd id="far">0.0 m</dd>
-  <dt>falls</dt><dd id="falls">0</dd>
+  <dt id="v-name">speed</dt><dd id="v">0.00 m/s</dd>
+  <dt id="far-name">walked</dt><dd id="far">0.0 m</dd>
+  <dt id="falls-name">falls</dt><dd id="falls">0</dd>
 </dl>
+<div id="curves"></div>
 <div id="note">loading the physics</div>
 <footer>
   <button id="left" title="turn left">&#8630;</button>
@@ -75,14 +85,24 @@ async function unpack() {
 }
 
 // ---- the walk: the same loop as training, one robot
-function makeWalk(mj, take) {
-  const model = mj.MjModel.from_xml_string(doc.xml);
+function between(a, b) {
+  // the turn that takes quaternion a to b, as an axis times an angle in a's frame
+  let w = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+  const v = [a[0] * b[1] - b[0] * a[1] - (a[2] * b[3] - a[3] * b[2]), a[0] * b[2] - b[0] * a[2] - (a[3] * b[1] - a[1] * b[3]),
+    a[0] * b[3] - b[0] * a[3] - (a[1] * b[2] - a[2] * b[1])];
+  const sign = w < 0 ? -1 : 1, n = Math.hypot(v[0], v[1], v[2]);
+  const k = sign * 2 * Math.atan2(n, sign * w) / Math.max(n, 1e-9);
+  return [v[0] * k, v[1] * k, v[2] * k];
+}
+
+function makeWalk(mj, model, net, clip) {
   const data = new mj.MjData(model);
   const s = doc.sim;
   const na = s.q.length;
-  const mean = take(doc.mean), std = take(doc.std);
-  const layers = doc.layers.map((l) => ({ w: take(l.w), b: take(l.b), rows: l.rows }));
-  const obs = new Float32Array(mean.length);
+  const look = 2;  // frames of the clip the policy is shown ahead
+  const obs = new Float32Array(clip ? 12 + 3 * na + look * (na + 6) : 11 + 3 * na);
+  const shift = [0, 0];
+  let frame = 0;
   const last = new Float32Array(na);
   const cmd = [0, 0, 0];
   const clock = 2 * Math.PI * doc.stride_hz * doc.dt * doc.every;
@@ -97,7 +117,23 @@ function makeWalk(mj, take) {
   }
   function rot(q, v) { return unrot([q[0], -q[1], -q[2], -q[3]], v); }
 
-  function stand(x = 0, y = 0, yaw = 0) {
+  function onto(f) {
+    // on the clip at this frame, moving as the clip moves
+    mj.mj_resetData(model, data);
+    const q = view(data.qpos), v = view(data.qvel);
+    for (let k = 0; k < 3; k++) { q[s.pos + k] = clip.pos[3 * f + k] + (shift[k] || 0); v[s.vel + k] = clip.vel[3 * f + k]; v[s.vel + 3 + k] = clip.spin[3 * f + k]; }
+    for (let k = 0; k < 4; k++) q[s.pos + 3 + k] = clip.quat[4 * f + k];
+    const ctrl = view(data.ctrl);
+    ctrl.set(s.rest);
+    for (let i = 0; i < na; i++) { q[s.q[i]] = clip.q[na * f + i]; v[s.qd[i]] = clip.qd[na * f + i]; ctrl[s.act[i]] = clip.q[na * f + i]; }
+    view(data.xfrc_applied).fill(0);
+    mj.mj_forward(model, data);
+    last.fill(0);
+    frame = f; ticks = 0; shove = 0; fell = 0; speed = 0;
+  }
+
+  function stand(x = 0, y = 0, yaw = 0, f = 0) {
+    if (clip) { shift[0] = x; shift[1] = y; return onto(f); }
     mj.mj_resetData(model, data);
     const q = view(data.qpos);
     const c = Math.cos(yaw / 2), z = Math.sin(yaw / 2);
@@ -114,7 +150,56 @@ function makeWalk(mj, take) {
     phase = 0; ticks = 0; shove = 0; fell = 0; speed = 0;
   }
 
+  function think() {
+    let x = new Float32Array(obs.length);
+    for (let i = 0; i < x.length; i++) x[i] = clamp((obs[i] - net.mean[i]) / net.std[i], -10, 10);
+    net.layers.forEach((l, n) => {
+      const cols = x.length, out = new Float32Array(l.rows);
+      for (let r = 0; r < l.rows; r++) {
+        let sum = l.b[r];
+        const at = r * cols;
+        for (let c = 0; c < cols; c++) sum += l.w[at + c] * x[c];
+        out[r] = n < net.layers.length - 1 && sum < 0 ? Math.expm1(sum) : sum;
+      }
+      x = out;
+    });
+    for (let i = 0; i < na; i++) last[i] = clamp(x[i], -1, 1);
+  }
+
+  function copy() {
+    // one policy step of following the clip: see how far off it is, correct the clip's own joint angles
+    const q = view(data.qpos), v = view(data.qvel), f = frame, n = clip.n;
+    const quat = [q[s.pos + 3], q[s.pos + 4], q[s.pos + 5], q[s.pos + 6]];
+    const at = (a, i, w) => Array.from(a.subarray(w * i, w * i + w));
+    const here = at(clip.quat, f, 4), g = unrot(quat, [0, 0, -1]);
+    const off = [0, 1, 2].map((k) => clip.pos[3 * f + k] + (shift[k] || 0) - q[s.pos + k]);
+    const turn = between(quat, here);
+    if (!fell && (Math.abs(off[2]) > 0.25 || Math.hypot(off[0], off[1]) > 0.5 || Math.hypot(turn[0], turn[1], turn[2]) > 0.9)) { fell = ticks || 1; falls += 1; }
+    let k = 0;
+    obs[k++] = v[s.vel + 3]; obs[k++] = v[s.vel + 4]; obs[k++] = v[s.vel + 5];
+    obs[k++] = g[0]; obs[k++] = g[1]; obs[k++] = g[2];
+    for (let i = 0; i < na; i++) obs[k++] = q[s.q[i]] - clip.q[na * f + i];
+    for (let i = 0; i < na; i++) obs[k++] = v[s.qd[i]];
+    for (let i = 0; i < na; i++) obs[k++] = last[i];
+    for (const x of unrot(quat, off)) obs[k++] = x;
+    for (const x of turn) obs[k++] = x;
+    for (let a = 1; a <= look; a++) {
+      const e = Math.min(f + a, n - 1);
+      for (let i = 0; i < na; i++) obs[k++] = clip.q[na * e + i] - clip.q[na * f + i];
+      for (const x of unrot(quat, [0, 1, 2].map((c) => clip.pos[3 * e + c] - clip.pos[3 * f + c]))) obs[k++] = x;
+      for (const x of between(here, at(clip.quat, e, 4))) obs[k++] = x;
+    }
+    think();
+    const next = Math.min(f + 1, n - 1), ctrl = view(data.ctrl);
+    for (let i = 0; i < na; i++) ctrl[s.act[i]] = clamp(clip.q[na * next + i] + doc.scale[i] * last[i], s.lo[i] ?? -Infinity, s.hi[i] ?? Infinity);
+    frame = next;
+    const vel = rot(q0, unrot(quat, [v[s.vel], v[s.vel + 1], v[s.vel + 2]]));
+    speed += 0.04 * (vel[0] - speed);
+    far += Math.hypot(v[s.vel], v[s.vel + 1]) * doc.dt * doc.every;
+  }
+
   function decide() {
+    if (clip) return copy();
     const q = view(data.qpos), v = view(data.qvel);
     const quat = [q[s.pos + 3], q[s.pos + 4], q[s.pos + 5], q[s.pos + 6]];
     const g = unrot(quat, [0, 0, -1]);
@@ -126,18 +211,7 @@ function makeWalk(mj, take) {
     for (let i = 0; i < na; i++) obs[k++] = q[s.q[i]] - doc.stance[i];
     for (let i = 0; i < na; i++) obs[k++] = v[s.qd[i]];
     for (let i = 0; i < na; i++) obs[k++] = last[i];
-    let x = new Float32Array(obs.length);
-    for (let i = 0; i < x.length; i++) x[i] = clamp((obs[i] - mean[i]) / std[i], -10, 10);
-    layers.forEach((l, n) => {
-      const cols = x.length, out = new Float32Array(l.rows);
-      for (let r = 0; r < l.rows; r++) {
-        let sum = l.b[r];
-        const at = r * cols;
-        for (let c = 0; c < cols; c++) sum += l.w[at + c] * x[c];
-        out[r] = n < layers.length - 1 && sum < 0 ? Math.expm1(sum) : sum;
-      }
-      x = out;
-    });
+    think();
     // while it is told to move the clock folds each leg during its turn in the air; the action goes on top
     const moving = cmd[0] || cmd[1] || cmd[2];
     const lifted = doc.offset.map((o) => {
@@ -146,7 +220,6 @@ function makeWalk(mj, take) {
     });
     const ctrl = view(data.ctrl);
     for (let i = 0; i < na; i++) {
-      last[i] = clamp(x[i], -1, 1);
       let fold = 0;
       for (let f = 0; f < lifted.length; f++) fold += lifted[f] * doc.swing[f][i];
       ctrl[s.act[i]] = clamp(doc.stance[i] + fold + doc.scale[i] * last[i], s.lo[i] ?? -Infinity, s.hi[i] ?? Infinity);
@@ -157,7 +230,7 @@ function makeWalk(mj, take) {
     const vel = rot(q0, unrot(quat, [v[s.vel], v[s.vel + 1], v[s.vel + 2]]));
     speed += 0.04 * (vel[0] - speed);
     far += Math.hypot(v[s.vel], v[s.vel + 1]) * doc.dt * doc.every;
-    if (!fell && (up < 0.7 || q[s.pos + 2] < 0.55 * doc.height)) { fell = ticks; falls += 1; }
+    if (!fell && (up < 0.7 || q[s.pos + 2] < 0.55 * doc.height)) { fell = ticks || 1; falls += 1; }
   }
 
   function tick() {
@@ -170,7 +243,11 @@ function makeWalk(mj, take) {
     }
     mj.mj_step(model, data);
     ticks += 1;
-    if (fell && ticks - fell > 1.5 / doc.dt) {
+    if (clip) {
+      // back onto the clip a second after losing it, and from the top when it ends
+      if (fell && ticks - fell > 1 / doc.dt) onto(frame);
+      else if (frame >= clip.n - 1) onto(0);
+    } else if (fell && ticks - fell > 1.5 / doc.dt) {
       const q = view(data.qpos);
       stand(q[s.pos], q[s.pos + 1], heading());
     }
@@ -184,7 +261,7 @@ function makeWalk(mj, take) {
 
   stand();
   return {
-    model, data, cmd, tick, stand, heading,
+    data, cmd, tick, stand, heading,
     shove() {
       const a = heading() + (Math.random() < 0.5 ? 1 : -1) * Math.PI / 2 + (Math.random() - 0.5);
       const n = 2.5 * doc.kg;  // newtons, for a fifth of a second
@@ -194,6 +271,7 @@ function makeWalk(mj, take) {
     get speed() { return speed; },
     get far() { return far; },
     get falls() { return falls; },
+    get seconds() { return frame * doc.dt * doc.every; },
     get base() { const q = view(data.qpos); return [q[s.pos], q[s.pos + 1], q[s.pos + 2]]; },
   };
 }
@@ -235,7 +313,7 @@ function creased(pos, idx, angle = 0.7) {
   return g;
 }
 
-function makeStage(walk, take) {
+function makeStage(walks, take) {
   const canvas = $("view");
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -248,7 +326,7 @@ function makeStage(walk, take) {
   const haze = new THREE.Color(0x131417);
   scene.background = haze;
   const tall = doc.height * 2;
-  scene.fog = new THREE.Fog(haze, tall * 3.5, tall * 11);
+  scene.fog = new THREE.Fog(haze, tall * (3.5 + walks.length), tall * (11 + 2 * walks.length));
   const camera = new THREE.PerspectiveCamera(32, 1, tall / 50, tall * 40);
   camera.up.set(0, 0, 1);
 
@@ -256,7 +334,7 @@ function makeStage(walk, take) {
   const key = new THREE.DirectionalLight(0xfff1dc, 2.6);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  const reach = tall * 1.6;
+  const reach = tall * (1.6 + 0.5 * (walks.length - 1));
   Object.assign(key.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.01, far: tall * 12 });
   key.shadow.bias = -0.0004;
   key.shadow.normalBias = tall * 0.004;
@@ -294,7 +372,7 @@ function makeStage(walk, take) {
     for (let i = 0; i < raw.length; i++) pos[i] = m.lo[i % 3] + (raw[i] / 65535) * m.span[i % 3];
     return creased(pos, take(m.face));
   });
-  const bodies = new Map();
+  const crowd = walks.map(() => new Map());
   for (const sh of doc.shapes) {
     let g;
     const [a, b, c] = sh.size;
@@ -305,15 +383,18 @@ function makeStage(walk, take) {
     else if (sh.type === 6) g = new THREE.BoxGeometry(2 * a, 2 * b, 2 * c);
     else if (sh.type === 4) g = new THREE.SphereGeometry(1, 32, 20).scale(a, b, c);
     else continue;
-    const mesh = new THREE.Mesh(g, paint(sh.rgba));
-    mesh.position.fromArray(sh.pos);
-    mesh.quaternion.set(sh.quat[1], sh.quat[2], sh.quat[3], sh.quat[0]);
-    mesh.castShadow = mesh.receiveShadow = true;
-    if (!bodies.has(sh.at)) { const grp = new THREE.Group(); scene.add(grp); bodies.set(sh.at, grp); }
-    bodies.get(sh.at).add(mesh);
+    for (const bodies of crowd) {
+      const mesh = new THREE.Mesh(g, paint(sh.rgba));
+      mesh.position.fromArray(sh.pos);
+      mesh.quaternion.set(sh.quat[1], sh.quat[2], sh.quat[3], sh.quat[0]);
+      mesh.castShadow = mesh.receiveShadow = true;
+      if (!bodies.has(sh.at)) { const grp = new THREE.Group(); scene.add(grp); bodies.set(sh.at, grp); }
+      bodies.get(sh.at).add(mesh);
+    }
   }
 
-  const eye = { turn: -2.2, lift: 0.22, away: tall * 3.1, at: new THREE.Vector3(0, 0, doc.height * 0.75) };
+  // one robot is seen from behind its shoulder, a row of them from the front
+  const eye = { turn: walks.length > 1 ? -0.9 : -2.2, lift: 0.22, away: tall * (3.1 + 0.55 * (walks.length - 1)), at: new THREE.Vector3(0, 0, doc.height * 0.75) };
   let drag = null;
   canvas.addEventListener("pointerdown", (e) => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener("pointermove", (e) => {
@@ -323,27 +404,33 @@ function makeStage(walk, take) {
     drag = [e.clientX, e.clientY];
   });
   canvas.addEventListener("pointerup", () => { drag = null; });
-  canvas.addEventListener("wheel", (e) => { e.preventDefault(); eye.away = clamp(eye.away * Math.exp(e.deltaY * 0.001), tall * 1.2, tall * 9); }, { passive: false });
+  canvas.addEventListener("wheel", (e) => { e.preventDefault(); eye.away = clamp(eye.away * Math.exp(e.deltaY * 0.001), tall * 1.2, tall * 14); }, { passive: false });
 
   function size() {
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
+    // a row of robots needs more room on a tall screen
+    eye.fit = walks.length > 1 ? Math.max(1, 1.5 / camera.aspect) : 1;
   }
   addEventListener("resize", size);
   size();
 
   return function draw() {
-    const xpos = view(walk.data.xpos), xquat = view(walk.data.xquat);
-    for (const [b, grp] of bodies) {
-      grp.position.set(xpos[3 * b], xpos[3 * b + 1], xpos[3 * b + 2]);
-      grp.quaternion.set(xquat[4 * b + 1], xquat[4 * b + 2], xquat[4 * b + 3], xquat[4 * b]);
-    }
-    const [x, y] = walk.base;
+    let x = 0, y = 0;
+    walks.forEach((walk, i) => {
+      const xpos = view(walk.data.xpos), xquat = view(walk.data.xquat);
+      for (const [b, grp] of crowd[i]) {
+        grp.position.set(xpos[3 * b], xpos[3 * b + 1], xpos[3 * b + 2]);
+        grp.quaternion.set(xquat[4 * b + 1], xquat[4 * b + 2], xquat[4 * b + 3], xquat[4 * b]);
+      }
+      x += walk.base[0] / walks.length;
+      y += walk.base[1] / walks.length;
+    });
     eye.at.x += 0.08 * (x - eye.at.x);
     eye.at.y += 0.08 * (y - eye.at.y);
-    const flat = Math.cos(eye.lift) * eye.away;
-    camera.position.set(eye.at.x + flat * Math.cos(eye.turn), eye.at.y + flat * Math.sin(eye.turn), eye.at.z + Math.sin(eye.lift) * eye.away);
+    const far = eye.away * eye.fit, flat = Math.cos(eye.lift) * far;
+    camera.position.set(eye.at.x + flat * Math.cos(eye.turn), eye.at.y + flat * Math.sin(eye.turn), eye.at.z + Math.sin(eye.lift) * far);
     camera.lookAt(eye.at);
     floor.position.set(Math.round(x / tile) * tile, Math.round(y / tile) * tile, 0);
     key.target.position.set(x, y, 0);
@@ -354,12 +441,127 @@ function makeStage(walk, take) {
   };
 }
 
+// ---- watching a training run: a row of robots on the newest policy, and the curves
+async function newest(have) {
+  const res = await fetch(`net?have=${have}`);
+  if (res.status !== 200) return null;
+  const buf = await res.arrayBuffer();
+  const n = new DataView(buf).getUint32(0, true);
+  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+  const body = buf.slice(4 + n);
+  const cut = (a) => new Float32Array(body, a[0] * 4, a[1]);
+  return { updates: head.updates, mean: cut(head.mean), std: cut(head.std), layers: head.layers.map((l) => ({ w: cut(l.w), b: cut(l.b), rows: l.rows })) };
+}
+
+function makeCurves() {
+  const kinds = doc.clip ? [
+    ["loses the clip", "% a second", (r) => r.fell * 100 / (doc.dt * doc.every)],
+    ["joints off", "deg", (r) => r.joint_err * 180 / Math.PI],
+    ["hands and feet off", "cm", (r) => r.end_err * 100],
+    ["reward", "a second", (r) => r.reward],
+  ] : [
+    ["falls", "% a second", (r) => r.fell * 100 / (doc.dt * doc.every)],
+    ["speed error", "%", (r) => r.vx_err / doc.speed * 100],
+    ["feet in time", "%", (r) => r.step * 50],
+    ["reward", "a second", (r) => r.reward],
+  ];
+  const box = $("curves");
+  const made = kinds.map(([name, unit]) => {
+    const fig = document.createElement("figure"), cap = document.createElement("figcaption"), cv = document.createElement("canvas");
+    cap.innerHTML = `<span>${name}</span><b></b>`;
+    fig.append(cap, cv);
+    box.append(fig);
+    return { cv, value: cap.querySelector("b"), unit };
+  });
+  return function draw(rows, total) {
+    kinds.forEach(([, , of], k) => {
+      const { cv, value, unit } = made[k];
+      const w = cv.width = cv.clientWidth * devicePixelRatio, h = cv.height = cv.clientHeight * devicePixelRatio;
+      const c = cv.getContext("2d"), ys = rows.map(of);
+      if (!ys.length) return;
+      const lo = Math.min(0, ...ys), hi = Math.max(...ys, lo + 1e-6);
+      c.strokeStyle = "rgba(236,233,226,.14)"; c.lineWidth = devicePixelRatio;
+      c.beginPath(); c.moveTo(0, h - 1); c.lineTo(w, h - 1); c.stroke();
+      c.strokeStyle = "#e0a04a"; c.lineWidth = 1.5 * devicePixelRatio; c.lineJoin = "round";
+      c.beginPath();
+      ys.forEach((y, i) => { const px = (rows[i].iter / total) * w, py = h - 3 - ((y - lo) / (hi - lo)) * (h - 8); i ? c.lineTo(px, py) : c.moveTo(px, py); });
+      c.stroke();
+      const last = ys[ys.length - 1];
+      value.textContent = `${Math.abs(last) < 10 ? last.toFixed(1) : last.toFixed(0)} ${unit}`;
+    });
+  };
+}
+
+async function live(mj, take, clip) {
+  document.body.classList.add("live");
+  const model = mj.MjModel.from_xml_string(doc.xml);
+  note.textContent = "waiting for the first update";
+  let net = null;
+  while (!(net = await newest(-1).catch(() => null))) await new Promise((r) => setTimeout(r, 1000));
+  const gap = doc.height * 1.3, n = doc.live.robots;
+  const lane = (i) => (i - (n - 1) / 2) * gap;
+  const walks = Array.from({ length: n }, () => makeWalk(mj, model, net, clip));
+  // walkers line up and set off together; copiers are spread over the clip
+  const line = () => walks.forEach((w, i) => { w.stand(0, lane(i), 0, clip ? Math.floor(i * (clip.n - 1) / n) : 0); w.cmd[0] = doc.speed; });
+  line();
+  const draw = makeStage(walks, take), curves = makeCurves();
+  note.remove();
+  const rows = [];
+  let over = false;
+
+  async function poll() {
+    try {
+      const more = await (await fetch(`rows?from=${rows.length}`)).json();
+      rows.push(...more.rows);
+      over = more.over;
+      const r = rows[rows.length - 1];
+      if (r) $("about").textContent = `update ${r.iter} of ${more.updates}, ${r.minutes.toFixed(0)} min, ${(r.fps / 1000).toFixed(0)}k steps a second` + (over ? ". Training is over." : "");
+      curves(rows, more.updates);
+      const got = await newest(net.updates);
+      if (got) Object.assign(net, got);
+      if (!clip) {
+        // they keep walking on each new policy; back to the line once they have drifted apart
+        const at = walks.map((w) => w.base), cx = at.reduce((a, b) => a + b[0], 0) / n, cy = at.reduce((a, b) => a + b[1], 0) / n;
+        if (at.some(([x, y], i) => Math.hypot(x - cx, y - cy - lane(i)) > 3 * doc.height)) line();
+      }
+    } catch (e) {
+      $("about").textContent = "the training run is not answering";
+    }
+    if (!over) setTimeout(poll, 2000);
+  }
+  poll();
+  return { walks, draw };
+}
+
 async function main() {
   const [mj, take] = await Promise.all([loadMujoco({ locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mujoco/mujoco@__MUJOCO__/${f}` }), unpack()]);
-  const walk = makeWalk(mj, take);
-  const draw = makeStage(walk, take);
+  const c = doc.clip;
+  const clip = c && { n: c.n, pos: take(c.pos), quat: take(c.quat), q: take(c.q), vel: take(c.vel), spin: take(c.spin), qd: take(c.qd) };
+  if (doc.live) {
+    const { walks, draw } = await live(mj, take, clip);
+    let then = performance.now(), owed = 0;
+    const frame = (now) => {
+      owed = Math.min(owed + (now - then) / 1000, 0.1);
+      then = now;
+      while (owed >= doc.dt) { for (const w of walks) w.tick(); owed -= doc.dt; }
+      draw();
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    return;
+  }
+  const net = { mean: take(doc.mean), std: take(doc.std), layers: doc.layers.map((l) => ({ w: take(l.w), b: take(l.b), rows: l.rows })) };
+  const walk = makeWalk(mj, mj.MjModel.from_xml_string(doc.xml), net, clip);
+  const draw = makeStage([walk], take);
   note.remove();
   $("about").textContent = `${doc.kg} kg, ${(doc.steps / 1e6).toFixed(0)} million steps of practice. Trained with walkbook.`;
+  if (clip) {
+    document.body.classList.add("mimic");
+    $("keys").textContent = "space shoves, R starts the clip again";
+    $("again").textContent = "from the top";
+    $("v-name").textContent = "clip"; $("far-name").textContent = "of"; $("falls-name").textContent = "lost it";
+    $("far").textContent = `${((clip.n - 1) * doc.dt * doc.every).toFixed(0)} s`;
+  }
 
   const ask = $("ask"), turning = { left: 0, right: 0 };
   ask.min = (-0.8 * doc.speed).toFixed(2); ask.max = (1.6 * doc.speed).toFixed(2); ask.value = doc.speed.toFixed(2);
@@ -405,8 +607,8 @@ async function main() {
     draw();
     if (now - shown > 120) {
       shown = now;
-      $("v").textContent = `${walk.speed.toFixed(2)} m/s`;
-      $("far").textContent = `${walk.far.toFixed(1)} m`;
+      $("v").textContent = clip ? `${walk.seconds.toFixed(1)} s` : `${walk.speed.toFixed(2)} m/s`;
+      if (!clip) $("far").textContent = `${walk.far.toFixed(1)} m`;
       $("falls").textContent = walk.falls;
     }
     requestAnimationFrame(frame);
