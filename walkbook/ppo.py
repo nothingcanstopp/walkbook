@@ -186,22 +186,25 @@ def train(robot: Robot, out: Path, updates: int = 1500, robots: int = 4096, thre
     if resume and (out / "log.jsonl").stat().st_size:
         spent = json.loads((out / "log.jsonl").read_text().splitlines()[-1])["minutes"]
     print(f"{robots} robots on {threads} threads, {updates - agent.iter} updates of {HORIZON * robots:,} steps\n")
-    while agent.iter < updates:
-        t = time.time()
-        batch, logs = collect(agent, world)
-        logs.update(update(agent, batch))
-        agent.iter += 1
-        logs.update(iter=agent.iter, steps=agent.iter * HORIZON * robots, std=float(agent.log_std.detach().exp().mean()), lr=agent.lr,
-                    fps=HORIZON * robots / (time.time() - t), minutes=spent + (time.time() - t0) / 60)
-        log.write(json.dumps({k: round(v, 5) if isinstance(v, float) else v for k, v in logs.items()}) + "\n")
-        log.flush()
-        if agent.iter % 10 == 0 or agent.iter == 1:
-            print(f"{agent.iter:5d}  reward {logs['reward']:6.2f}/s  falls {logs['fell'] * 100 / STEP:5.1f}%/s  speed error {logs['vx_err'] / robot.walk_speed * 100:3.0f}%  "
-                  f"feet in time {logs['step'] * 50:3.0f}%  noise {logs['std']:.2f}  {logs['fps'] / 1e3:.0f}k steps/s  {logs['minutes']:.0f} min", flush=True)
-        if agent.iter % 50 == 0:
-            save()
-        if on_update:
-            on_update(agent, world, logs)
+    try:
+        while agent.iter < updates:
+            t = time.time()
+            batch, logs = collect(agent, world)
+            logs.update(update(agent, batch))
+            agent.iter += 1
+            logs.update(iter=agent.iter, steps=agent.iter * HORIZON * robots, std=float(agent.log_std.detach().exp().mean()), lr=agent.lr,
+                        fps=HORIZON * robots / (time.time() - t), minutes=spent + (time.time() - t0) / 60)
+            log.write(json.dumps({k: round(v, 5) if isinstance(v, float) else v for k, v in logs.items()}) + "\n")
+            log.flush()
+            if agent.iter % 10 == 0 or agent.iter == 1:
+                print(f"{agent.iter:5d}  reward {logs['reward']:6.2f}/s  falls {logs['fell'] * 100 / STEP:5.1f}%/s  speed error {logs['vx_err'] / robot.walk_speed * 100:3.0f}%  "
+                      f"feet in time {logs['step'] * 50:3.0f}%  noise {logs['std']:.2f}  {logs['fps'] / 1e3:.0f}k steps/s  {logs['minutes']:.0f} min", flush=True)
+            if agent.iter % 50 == 0:
+                save()
+            if on_update:
+                on_update(agent, world, logs)
+    except KeyboardInterrupt:
+        print(f"\nstopped at update {agent.iter}. --resume carries on from here")
     save()
     world.close()
     return out / "policy.json"
