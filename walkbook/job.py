@@ -87,7 +87,7 @@ def serve(port: int, work: Path, token: str) -> None:
                 return self.reply(403, b"wrong token")
             try:
                 if self.command == "GET" and url.path == "/state":
-                    return self.reply(200, json.dumps({"state": job.state, **info}).encode())
+                    return self.reply(200, json.dumps({"state": job.state, "held": machine.held(), **info}).encode())
                 if self.command == "PUT" and url.path == "/job":
                     body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
                     job.start(body, json.loads(ask.get("argv", "[]")))

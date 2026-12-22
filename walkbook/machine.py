@@ -41,6 +41,17 @@ def _cgroup(new: str, old: str) -> str:
     return ""
 
 
+def held() -> float:
+    """Seconds this container has been stopped for using more than its share of the processor."""
+    for line in _cgroup("cpu.stat", "cpu/cpu.stat").splitlines():
+        name, _, value = line.partition(" ")
+        if name == "throttled_usec" and value.isdigit():
+            return int(value) / 1e6
+        if name == "throttled_time" and value.isdigit():
+            return int(value) / 1e9
+    return 0.0
+
+
 def describe() -> dict:
     chip, slow, ram = platform.processor() or platform.machine(), 0, 0
     if platform.system() == "Darwin":
