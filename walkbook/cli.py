@@ -16,17 +16,24 @@ def look(args) -> int:
     return 0
 
 
-def train(args) -> int:
+def _run(args, robot, world) -> int:
     from . import ppo
 
-    robot = load(args.robot, args.config)
-    print(robot.describe(), "\n")
     out = Path(args.out) / (args.name or robot.name)
-    path = ppo.train(robot, out, args.updates, args.robots, args.threads, args.seed, args.resume)
+    path = ppo.train(world, out, args.updates, args.seed, args.resume)
     print(f"\nsaved {path}\n")
     print(row(out))
     print(f"\nnext: walkbook play {out}")
     return 0
+
+
+def train(args) -> int:
+    from . import machine
+    from .env import Walk
+
+    robot = load(args.robot, args.config)
+    print(robot.describe(), "\n")
+    return _run(args, robot, Walk(robot, args.robots, args.threads or machine.fast_cores(), args.seed))
 
 
 def play(args) -> int:
@@ -74,16 +81,19 @@ def main() -> int:
     p.add_argument("--config", help="a .toml other than the one next to the robot")
     p.set_defaults(func=look)
 
+    def knobs(p) -> None:
+        p.add_argument("--config", help="a .toml other than the one next to the robot")
+        p.add_argument("--name", help="folder name under runs/")
+        p.add_argument("--out", default="runs")
+        p.add_argument("--updates", type=int, default=1500)
+        p.add_argument("--robots", type=int, default=4096)
+        p.add_argument("--threads", type=int, help="default: the performance cores")
+        p.add_argument("--seed", type=int, default=0)
+        p.add_argument("--resume", action="store_true", help="carry on from the last checkpoint")
+
     p = sub.add_parser("train", help="train a walk")
     p.add_argument("robot")
-    p.add_argument("--config", help="a .toml other than the one next to the robot")
-    p.add_argument("--name", help="folder name under runs/ (default: the robot's)")
-    p.add_argument("--out", default="runs")
-    p.add_argument("--updates", type=int, default=1500)
-    p.add_argument("--robots", type=int, default=4096)
-    p.add_argument("--threads", type=int, help="default: the performance cores")
-    p.add_argument("--seed", type=int, default=0)
-    p.add_argument("--resume", action="store_true", help="carry on from the last checkpoint")
+    knobs(p)
     p.set_defaults(func=train)
 
     p = sub.add_parser("play", help="walk a trained policy and print what it measured")

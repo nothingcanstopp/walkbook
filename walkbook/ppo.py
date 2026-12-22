@@ -16,8 +16,7 @@ import torch
 from torch import nn
 
 from . import machine
-from .env import STEP, Walk
-from .robot import Robot
+from .env import STEP
 
 HORIZON = 24  # policy steps per robot between updates
 GAMMA, LAMBDA = 0.99, 0.95
@@ -73,7 +72,7 @@ class Agent:
         self.lr, self.iter = c["lr"], c["iter"]
 
 
-def collect(agent: Agent, world: Walk) -> tuple[dict, dict]:
+def collect(agent: Agent, world) -> tuple[dict, dict]:
     n = world.n
     buf = {k: [] for k in ("obs", "priv", "act", "logp", "val", "rew", "done")}
     logs: dict = {}
@@ -145,14 +144,15 @@ def update(agent: Agent, b: dict) -> dict:
     return stats
 
 
-def policy(agent: Agent, robot: Robot, out: Path, steps: int) -> dict:
-    """Everything needed to run the walk without torch: the network as plain numbers and the robot's
+def policy(agent: Agent, world, out: Path, steps: int) -> dict:
+    """Everything needed to run the policy without torch: the network as plain numbers and the robot's
     stance, gains and joint order it was trained with."""
+    robot = world.robot
     r3 = lambda a: [round(float(x), 6) for x in np.asarray(a).ravel()]
     layers = [{"w": [r3(row) for row in m.weight.detach().numpy()], "b": r3(m.bias.detach().numpy())} for m in agent.actor if isinstance(m, nn.Linear)]
     side = robot.path.with_suffix(".toml")
     return {
-        "walkbook": 1,
+        "walkbook": 1, "kind": world.kind, **world.remember(out),
         "robot": os.path.relpath(robot.path, out),
         "config": os.path.relpath(side, out) if side.is_file() else None,
         "drive": robot.drive, "hold": robot.hold, "feet": robot.feet, "group": robot.group,
@@ -163,29 +163,28 @@ def policy(agent: Agent, robot: Robot, out: Path, steps: int) -> dict:
     }
 
 
-def train(robot: Robot, out: Path, updates: int = 1500, robots: int = 4096, threads: int | None = None, seed: int = 0,
-          resume: bool = False, on_update=None) -> Path:
-    threads = threads or machine.fast_cores()
+def train(world, out: Path, updates: int = 1500, seed: int = 0, resume: bool = False, on_update=None) -> Path:
+    """Train on a world: env.Walk, or mimic.Mimic."""
+    robot, robots = world.robot, world.n
     out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(seed)
-    world = Walk(robot, robots, threads, seed)
     agent = Agent(world.n_obs, world.n_priv, world.na)
     ckpt = out / "last.pt"
     if resume:
         agent.load(ckpt)
     elif (out / "log.jsonl").exists():
         (out / "log.jsonl").unlink()
-    (out / "run.json").write_text(json.dumps({**machine.describe(), "robot": robot.name, "robots": robots, "threads": threads, "seed": seed}, indent=1))
+    (out / "run.json").write_text(json.dumps({**machine.describe(), "robot": robot.name, "kind": world.kind, "robots": robots, "threads": world.threads, "seed": seed}, indent=1))
 
     def save() -> None:
         agent.save(ckpt)
-        (out / "policy.json").write_text(json.dumps(policy(agent, robot, out, agent.iter * HORIZON * robots)))
+        (out / "policy.json").write_text(json.dumps(policy(agent, world, out, agent.iter * HORIZON * robots)))
 
     log = (out / "log.jsonl").open("a")
     t0, spent = time.time(), 0.0
     if resume and (out / "log.jsonl").stat().st_size:
         spent = json.loads((out / "log.jsonl").read_text().splitlines()[-1])["minutes"]
-    print(f"{robots} robots on {threads} threads, {updates - agent.iter} updates of {HORIZON * robots:,} steps\n")
+    print(f"{robots} robots on {world.threads} threads, {updates - agent.iter} updates of {HORIZON * robots:,} steps\n")
     try:
         while agent.iter < updates:
             t = time.time()
@@ -197,8 +196,8 @@ def train(robot: Robot, out: Path, updates: int = 1500, robots: int = 4096, thre
             log.write(json.dumps({k: round(v, 5) if isinstance(v, float) else v for k, v in logs.items()}) + "\n")
             log.flush()
             if agent.iter % 10 == 0 or agent.iter == 1:
-                print(f"{agent.iter:5d}  reward {logs['reward']:6.2f}/s  falls {logs['fell'] * 100 / STEP:5.1f}%/s  speed error {logs['vx_err'] / robot.walk_speed * 100:3.0f}%  "
-                      f"feet in time {logs['step'] * 50:3.0f}%  noise {logs['std']:.2f}  {logs['fps'] / 1e3:.0f}k steps/s  {logs['minutes']:.0f} min", flush=True)
+                print(f"{agent.iter:5d}  reward {logs['reward']:6.2f}/s  {world.headline(logs)}  noise {logs['std']:.2f}  "
+                      f"{logs['fps'] / 1e3:.0f}k steps/s  {logs['minutes']:.0f} min", flush=True)
             if agent.iter % 50 == 0:
                 save()
             if on_update:

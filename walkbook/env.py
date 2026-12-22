@@ -114,6 +114,8 @@ def observe(lay: Layout, state, cmd, phase, last, rng=None):
 
 
 class Walk:
+    kind = "walk"
+
     def __init__(self, robot: Robot, n: int, threads: int, seed: int = 0, variants: int = 64, randomize: bool = True):
         self.robot, self.n, self.rng = robot, n, np.random.default_rng(seed)
         r, m = self.rng, robot.model
@@ -151,6 +153,7 @@ class Walk:
                 k.actuator_biasprm[:, 2] = m.actuator_biasprm[:, 2] * kd
                 mujoco.mj_setConst(k, d)
         self.models = [kinds[i % len(kinds)] for i in range(n)]
+        self.threads = threads
         self.pool = rollout.Rollout(nthread=threads)
         self.datas = [mujoco.MjData(m) for _ in range(threads)]
 
@@ -303,6 +306,14 @@ class Walk:
         self._command(np.nonzero((self.t % 400 == 0) & ~done)[0])
         self.reset(np.nonzero(done)[0])
         return reward, done, timeout, info
+
+    def headline(self, logs: dict) -> str:
+        return (f"falls {logs['fell'] * 100 / STEP:5.1f}%/s  speed error {logs['vx_err'] / self.v0 * 100:3.0f}%  "
+                f"feet in time {logs['step'] * 50:3.0f}%")
+
+    def remember(self, out) -> dict:
+        """What a policy file has to say about the task, besides the robot."""
+        return {}
 
     def close(self) -> None:
         self.pool.close()
