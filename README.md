@@ -194,8 +194,8 @@ walkbook train robots/imago/imago.xml --watch
 
 It prints an address. Open it and you get five robots walking on whatever the run has learned so
 far, with the curves next to them. They get the newest policy every five updates. They are fresh
-robots in your browser, not the ones being trained. With the page open the run did 51 k steps a
-second on my machine, without it 56 k.
+robots in your browser, not the ones being trained. Watching cost nothing I could measure: 150
+updates ran at 55.7 k steps a second with the page open and drawing, and at 55.7 k without it.
 
 ![five robots and the curves, nine minutes into a run](docs/watch.jpg)
 
