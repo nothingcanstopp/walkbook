@@ -17,6 +17,7 @@ from torch import nn
 
 from . import machine
 from .env import STEP
+from .robot import CannotTrain
 
 HORIZON = 24  # policy steps per robot between updates
 GAMMA, LAMBDA = 0.99, 0.95
@@ -166,10 +167,12 @@ def policy(agent: Agent, world, out: Path, steps: int) -> dict:
 def train(world, out: Path, updates: int = 1500, seed: int = 0, resume: bool = False, on_update=None) -> Path:
     """Train on a world: env.Walk, or mimic.Mimic."""
     robot, robots = world.robot, world.n
+    ckpt = out / "last.pt"
+    if resume and not ckpt.is_file():
+        raise CannotTrain(f"there is no run in {out} to carry on from. Leave --resume out to start one")
     out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(seed)
     agent = Agent(world.n_obs, world.n_priv, world.na, getattr(world, "noise", NOISE))
-    ckpt = out / "last.pt"
     if resume:
         agent.load(ckpt)
     elif (out / "log.jsonl").exists():
