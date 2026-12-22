@@ -372,13 +372,15 @@ def load(path: str | Path, config: str | Path | None = None) -> Robot:
     hold = [j for j in driven if j not in drive]
 
     # a servo that hits its torque limit a few degrees off target turns the policy's first tries into
-    # bang-bang, so the joints it drives get softer gains; the held ones stay as stiff as the model has them
-    stiff = [j for j in drive if j in own and j in peak and kp[j] > 2 * peak[j]]
+    # bang-bang, and one that needs radians of error to push at all cannot hold a pose. The joints the
+    # policy drives get kp = peak torque in both cases; the held ones stay as the model has them
+    stiff = [j for j in drive if j in own and j in peak and not 0.25 * peak[j] <= kp[j] <= 2 * peak[j]]
     if stiff:
-        worst = max(stiff, key=lambda j: kp[j] / peak[j])
+        worst = max(stiff, key=lambda j: max(kp[j] / peak[j], peak[j] / max(kp[j], 1e-9)))
         notes.append(
-            f"the servo gains in the model are stiff ({worst}: kp {kp[worst]:g} against {peak[worst]:g} N m of torque): "
-            f"on the {len(stiff)} joints the policy drives, training uses kp = peak torque. Write kp in the .toml to keep yours")
+            f"the servo gains in the model are {'stiff' if kp[worst] > peak[worst] else 'soft'} for its motors "
+            f"({worst}: kp {kp[worst]:g} against {peak[worst]:g} N m of torque): "
+            f"on {len(stiff)} of the joints the policy drives, training uses kp = peak torque. Write kp in the .toml to keep yours")
         for a in spec.actuators:
             if a.target in stiff:
                 a.set_to_position(kp=peak[a.target], kv=peak[a.target] / 30.0)
@@ -480,7 +482,7 @@ def _act(m: mujoco.MjModel, joint: str) -> int:
 
 def _gain(m: mujoco.MjModel, joint: str) -> tuple[float, float]:
     a = _act(m, joint)
-    return float(m.actuator_gainprm[a, 0]), float(-m.actuator_biasprm[a, 2])
+    return float(m.actuator_gainprm[a, 0]), float(-m.actuator_biasprm[a, 2]) + 0.0
 
 
 def _stage(spec, root, driven, joint_of, stance, kp, kd, peak, total, quat):
