@@ -237,7 +237,8 @@ def load(path: str | Path, config: str | Path | None = None) -> Robot:
 
     floor = next((g for g in spec.geoms if g.type == mujoco.mjtGeom.mjGEOM_PLANE), None)
     if floor is None:
-        floor = spec.worldbody.add_geom(type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05])
+        # said outright, because some models switch collisions off in their defaults
+        floor = spec.worldbody.add_geom(type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05], contype=1, conaffinity=1)
         notes.append("no floor: one was added")
     if not floor.name:
         floor.name = FLOOR
