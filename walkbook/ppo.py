@@ -148,8 +148,8 @@ def update(agent: Agent, b: dict) -> dict:
 
 class Threads:
     """Finds how many threads torch should use here by trying each choice on the first updates. One a
-    core is right on a Mac and nothing is tried there. On the 32 rented cores I tried, one a core
-    made the learning half of an update several times slower than it had to be, and uneven."""
+    core is right on a Mac and nothing is tried there. On the Linux machines I rented, one a core
+    made torch's share of an update two to three times slower than half of that did."""
 
     def __init__(self, rounds: int = 3):
         most = min(torch.get_num_threads(), machine.fast_cores())
