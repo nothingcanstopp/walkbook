@@ -357,6 +357,11 @@ def load(path: str | Path, config: str | Path | None = None) -> Robot:
         legs.append(chain[::-1])
         if not chain:
             raise CannotTrain(f"no driven joint between {model.body(b).name} and the base")
+    # a joint above where the legs part (a waist under the base) belongs to no leg
+    shared = {j for leg in legs for j in leg if sum(j in other for other in legs) > 1}
+    legs = [[j for j in leg if j not in shared] for leg in legs]
+    if any(not leg for leg in legs):
+        raise CannotTrain("the feet hang from the same joints, so the legs cannot be told apart. Name the feet in the .toml (feet = [...])")
     in_legs = {j for leg in legs for j in leg}
     more, less = cfg.get("drive", []), cfg.get("hold", [])
     for j in list(more) + list(less):
