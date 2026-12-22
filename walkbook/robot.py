@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import fnmatch
 import math
+import textwrap
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -67,18 +68,20 @@ class Robot:
 
     def describe(self) -> str:
         m = self.model
-        rows = [
-            f"{self.name}: {self.mass:.1f} kg, base {self.height:.2f} m off the floor, {m.nu} motors on {m.njnt - 1} joints",
-            f"feet    {', '.join(self.feet)}",
-        ]
+        rows = [f"{self.name}: {self.mass:.1f} kg, base {self.height:.2f} m off the floor, {m.nu} motors on {m.njnt - 1} joints"]
+
+        def row(label: str, text: str) -> None:
+            rows.extend(textwrap.wrap(text, 100, initial_indent=f"{label:8s}", subsequent_indent=" " * 8, break_on_hyphens=False))
+
+        row("feet", ", ".join(self.feet))
         for foot, leg in zip(self.feet, self.legs):
-            rows.append(f"leg     {foot}: {', '.join(leg)}")
+            row("leg", f"{foot}: {', '.join(leg)}")
         extra = [j for j in self.drive if not any(j in leg for leg in self.legs)]
         if extra:
-            rows.append(f"also    {', '.join(extra)} (moved by the policy)")
+            row("also", f"{', '.join(extra)} (moved by the policy)")
         if self.hold:
-            rows.append(f"held    {', '.join(self.hold)}")
-        rows.append(f"walk    {self.walk_speed:.2f} m/s, {self.stride_hz:.2f} strides a second, feet lift {self.clearance * 100:.0f} cm")
+            row("held", ", ".join(self.hold))
+        row("walk", f"{self.walk_speed:.2f} m/s, {self.stride_hz:.2f} strides a second, feet lift {self.clearance * 100:.0f} cm")
         rows.append("")
         rows.append(f"{'joint':28s} {'stance':>7s} {'kp':>7s} {'kd':>6s} {'peak N m':>9s} {'reach':>6s}")
         for j in self.drive:
