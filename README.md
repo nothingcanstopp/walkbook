@@ -284,6 +284,7 @@ the numbers.
 | chip | cores | memory | robot | robots x threads | updates | steps | steps per second | wall time |
 |---|---|---|---|---|---|---|---|---|
 | Apple M4 Pro | 10+4 | 48 GB | imago | 4096 x 10 | 1500 | 147 M | 59.0 k | 42.1 min |
+| Apple M4 Pro | 10+4 | 48 GB | g1 | 4096 x 10 | 1500 | 147 M | 40.5 k | 62.0 min |
 
 That is the only machine I have run it on. I do not know how long it takes on an M1, an Air or
 anything else. After a run, this prints your row:
@@ -304,14 +305,17 @@ walkbook folder:
 
 ```
 git clone --depth 1 https://github.com/google-deepmind/mujoco_menagerie
+walkbook play robots/g1
 walkbook train mujoco_menagerie/unitree_g1/g1.xml
 ```
 
-It is how I check walkbook on a robot I did not build. In its first seven minutes here the falls
-go from 90 % a second to 0.6 % and the speed error from 94 % to 21 %. At that point `walkbook play`
-shows it on its feet for 20 seconds and walking, but in a curve. After 15 minutes, 350 updates, it
-walks 9.5 m in 20 seconds without a fall and has turned 19 degrees. I have not finished a full run
-on it yet, so it has no policy in the repo and no row in the table.
+It is how I check walkbook on a robot I did not build: no .toml, nothing set by hand. The full run
+took 62 minutes. The policy in `robots/g1` walks 9.4 m in 20 seconds without a fall and ends 0.83 m
+off its line. On the way there: after 7 minutes it stayed up but walked in a curve, after 15 it
+walked 9.5 m and had turned 19 degrees.
+
+It was trained on Menagerie as it was on 13 December 2026 (commit c78175e). If the model changes
+there, the policy may not fit it any more.
 
 I also ran `walkbook look` on other robots from Menagerie, to see what the reader makes of them.
 That is reading, not training:
