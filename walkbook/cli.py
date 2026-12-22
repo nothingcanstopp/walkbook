@@ -20,7 +20,15 @@ def _run(args, robot, world) -> int:
     from . import ppo
 
     out = Path(args.out) / (args.name or robot.name)
-    path = ppo.train(world, out, args.updates, args.seed, args.resume)
+    watch = None
+    if args.watch:
+        from .watch import Watch
+
+        watch = Watch(world, args.updates, port=args.port)
+        print(f"watch it at {watch.url}\n")
+    path = ppo.train(world, out, args.updates, args.seed, args.resume, watch)
+    if watch and watch.agent:
+        watch.finish()
     print(f"\nsaved {path}\n")
     print(row(out))
     print(f"\nnext: walkbook play {out}")
@@ -90,6 +98,8 @@ def main() -> int:
         p.add_argument("--threads", type=int, help="default: the performance cores")
         p.add_argument("--seed", type=int, default=0)
         p.add_argument("--resume", action="store_true", help="carry on from the last checkpoint")
+        p.add_argument("--watch", action="store_true", help="serve a page that shows the run while it trains")
+        p.add_argument("--port", type=int, default=8420, help="where --watch listens")
 
     p = sub.add_parser("train", help="train a walk")
     p.add_argument("robot")
